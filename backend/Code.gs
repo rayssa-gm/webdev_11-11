@@ -11,7 +11,7 @@ const SHEETS = {
   Avaliacoes: ['id_requisicao','hash_codigo','id_projeto','nota_1','nota_2','nota_3','nota_4','nota_ponderada','timestamp','estado'],
   Configuracao: ['chave','valor']
 };
-const WEIGHTS = [0.30, 0.30, 0.25, 0.15];
+const WEIGHTS = [0.25, 0.25, 0.25, 0.25];
 const MIN_RANKING = 5;
 
 function doGet(e) {
@@ -90,7 +90,7 @@ function getUiBootstrap() {
 function getPublicRanking(modality) {
   if (['Mostra Nacional','Mostra de Extensão'].indexOf(modality) < 0) throw new Error('Modalidade inválida.');
   const cache = CacheService.getScriptCache();
-  const cacheKey = 'ranking_' + modality;
+  const cacheKey = 'ranking_simple_v1_' + modality;
   const cached = cache.get(cacheKey);
   if (cached) return JSON.parse(cached);
   const ss = spreadsheet_();
@@ -105,7 +105,7 @@ function getPublicRanking(modality) {
     if (!groups[projectId]) groups[projectId] = {id:projectId,titulo:project.titulo,modalidade:modality,total:0,sum:0,criteria:[0,0,0,0],updatedAt:null};
     const g = groups[projectId];
     g.total++;
-    g.sum += Number(r[7]);
+    g.sum += r.slice(3,7).reduce(function(sum,n){return sum+Number(n);},0)/4;
     for (let i=0;i<4;i++) g.criteria[i] += Number(r[3+i]);
     const stamp = r[8] instanceof Date ? r[8].toISOString() : String(r[8]);
     if (!g.updatedAt || stamp > g.updatedAt) g.updatedAt = stamp;
@@ -151,7 +151,7 @@ function submitVote(payload) {
     const sameRequest = existing.find(function(r){return String(r[0])===requestId;});
     if (sameRequest) {
       if (String(sameRequest[1])===hash && String(sameRequest[2])===projectId && scores.every(function(n,i){return n===Number(sameRequest[3+i]);})) {
-        return {ok:true,receipt:requestId,score:Number(Number(sameRequest[7]).toFixed(2)),idempotent:true};
+        return {ok:true,receipt:requestId,score:Number((sameRequest.slice(3,7).reduce(function(sum,n){return sum+Number(n);},0)/4).toFixed(2)),idempotent:true};
       }
       throw new Error('ID_REQUISICAO_REUTILIZADO');
     }
@@ -171,7 +171,7 @@ function submitVote(payload) {
     cache.put('global_vote_rate', JSON.stringify(recent), 10);
     votes.appendRow([requestId,hash,projectId,scores[0],scores[1],scores[2],scores[3],score,new Date(),'VALIDO']);
     const votedProject = PROJECTS.find(function(p){return p.id===projectId;});
-    cache.remove('ranking_' + votedProject.modalidade);
+    cache.remove('ranking_simple_v1_' + votedProject.modalidade);
     SpreadsheetApp.flush();
     return {ok:true,receipt:requestId,score:Number(score.toFixed(2)),idempotent:false};
   } finally {
