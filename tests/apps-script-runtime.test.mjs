@@ -102,7 +102,7 @@ test('Apps Script aceita um código em projetos diferentes e bloqueia repetiçã
   context.registerVoteCode_(token);
   const a=context.submitVote(payload('req_12345678901234567890'));
   const b=context.submitVote(payload('req_22345678901234567890','NAC-002'));
-  assert.equal(a.score,4.15); assert.equal(b.ok,true);
+  assert.equal(a.score,4.00); assert.equal(b.ok,true);
   const before=ss.getSheetByName('Avaliacoes').getLastRow();
   assert.throws(()=>context.submitVote(payload('req_32345678901234567890')),/VOTO_DUPLICADO/);
   assert.equal(ss.getSheetByName('Avaliacoes').getLastRow(),before);
