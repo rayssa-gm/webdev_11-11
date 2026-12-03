@@ -163,7 +163,7 @@ test('Ranking ordena médias e desempata por título, ocultando amostra insufici
   const {context,ss}=makeRuntime();
   const votes=ss.getSheetByName('Avaliacoes');
   for(const [id,score,count] of [['EXT-001',4,5],['EXT-002',4,5],['EXT-003',5,5],['EXT-004',5,4]]){
-    for(let i=0;i<count;i++) votes.appendRow([id+i,'synthetic',id,score,score,score,score,score,new Date(),'VALIDO']);
+    for(let i=0;i<count;i++) votes.appendRow([id+i,'synthetic',id,score,score,score,score,1,new Date(),'VALIDO']);
   }
   const items=context.getPublicRanking('Mostra de Extensão').items;
   assert.equal(items[0].id,'EXT-003');
