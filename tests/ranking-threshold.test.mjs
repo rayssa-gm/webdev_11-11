@@ -18,7 +18,7 @@ for (const count of [0,1,2,3,4,5]) {
     assert.ok(result.items.every(p=>p.modalidade==='Mostra de Extensão'));
     const item=result.items.find(p=>p.id==='EXT-001');
     assert.equal(item.total,count);
-    assert.equal(item.media,count===5?3.75:null);
+    assert.equal(item.media,count===5?3.5:null);
     assert.equal(item.posicao,count===5?1:null);
     assert.equal(item.elegivel,count===5);
     assert.equal(JSON.stringify(item.criterios),count===5?'[5,4,3,2]':'null');
