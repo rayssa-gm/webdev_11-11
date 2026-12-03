@@ -19,7 +19,7 @@
     <label for="project">Projeto</label><select id="project"></select>
     <label for="code">Código de avaliação</label><input id="code" autocomplete="off" maxlength="200" placeholder="Informe seu código">
     <div class="criteria" id="criteria"></div>
-    <p class="muted">Pesos: criatividade 30%, clareza 30%, relevância 25%, demonstração 15%. A nota é recalculada no servidor.</p>
+    <p class="muted">Média simples: cada um dos quatro critérios vale 25%. A nota é recalculada no servidor.</p>
     <p id="preview" class="score" aria-live="polite">Nota prévia: —</p>
     <button onclick="sendVote()">Enviar avaliação</button><div id="vote-status" class="status" role="status"></div>
   </section>
@@ -36,7 +36,7 @@ const INITIAL_PROJECT = <?!= JSON.stringify(initialProject) ?>;
 const INITIAL_VIEW = <?!= JSON.stringify(initialView) ?>;
 const INITIAL_MODALITY = <?!= JSON.stringify(initialModality) ?>;
 const CRITERIA = ['Criatividade e inovação','Clareza da apresentação','Relevância e impacto','Demonstração e resultados'];
-const WEIGHTS = [0.30,0.30,0.25,0.15];
+const WEIGHTS = [0.25,0.25,0.25,0.25];
 let projects = [];
 let pendingVote = null;
 function status(id,msg,error){const el=document.getElementById(id);el.style.display='block';el.className='status'+(error?' error':'');el.textContent=msg;}
