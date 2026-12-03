@@ -29,6 +29,7 @@ function App() {
       if (route === 'avaliar' || route === 'ranking' || route === 'projetos') setView(route);
       if (id) setSelected(projects.find(p => p.id === id) ?? null);
       else setSelected(null);
+      window.scrollTo({top:0});
     };
     window.addEventListener('hashchange', readHash); readHash();
     return () => window.removeEventListener('hashchange', readHash);
@@ -46,15 +47,15 @@ function App() {
       <span className="prototype">AVALIAÇÃO ACADÊMICA</span>
     </header>
     <main className="main-content">
-      <section className="hero">
+      {view === "projetos" && !selected && <section className="hero">
         <div className="hero-copy">
           <span className="eyebrow">IFMA · MOSTRA NACIONAL E DE EXTENSÃO</span>
           <h1>Conheça ideias.<br/><em>Valorize projetos.</em></h1>
           <p>Explore os trabalhos da Mostra Nacional e da Mostra de Extensão. Sua avaliação é uma atividade educativa e indicativa.</p>
           <div className="hero-actions"><button className="button hero-primary" onClick={()=>navigate("avaliar")}>Avaliar projeto <ArrowUpRight size={17}/></button><button className="button hero-secondary" onClick={()=>navigate("ranking")}>Ver resultados <Trophy size={17}/></button></div><div className="hero-stats"><div><b>46</b><span>projetos</span></div><div><b>02</b><span>mostras</span></div><div><b>04</b><span>critérios</span></div></div>
         </div>
-        <div className="hero-art" aria-hidden="true"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="art-center"><GraduationCap size={76}/><span>IF</span></div><div className="floating f-one">30%</div><div className="floating f-two">25%</div><div className="floating f-three">15%</div></div>
-      </section>
+        <div className="hero-art" aria-hidden="true"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="art-center"><GraduationCap size={76}/><span>IF</span></div><div className="floating f-one">25%</div><div className="floating f-two">25%</div><div className="floating f-three">25%</div></div>
+      </section>}
       <nav className="tabs" aria-label="Navegação principal">
         {views.map(({id,label,icon:Icon}) => <button key={id} className={view===id?'tab active':'tab'} onClick={()=>navigate(id)} aria-current={view===id?'page':undefined}><Icon size={18}/>{label}</button>)}
       </nav>
@@ -72,18 +73,18 @@ function App() {
       </section>}
       {view === 'avaliar' && <section className="section"><div className="section-heading"><div><span className="eyebrow">PARTICIPE</span><h2>Avalie um projeto</h2></div></div>
         {selected && <div className="selected-project"><span>PROJETO SELECIONADO</span><b>{selected.titulo}</b><small>{selected.id} · {selected.modalidade}</small></div>}
-        <div className="service-card"><div className="service-icon"><Star size={26}/></div><div><h3>Formulário de avaliação</h3>{gatewayUrl ? <GatewayPanel key={selected?.id || 'vote'} url={gatewayUrl} projectId={selected?.id} projects={projects}/> : <p role="status">Serviço de avaliação indisponível.</p>}</div></div>
+        <div className="service-card vote-card"><div className="service-icon"><Star size={26}/></div><div><h3>Formulário de avaliação</h3>{gatewayUrl ? <GatewayPanel key={selected?.id || 'vote'} url={gatewayUrl} projectId={selected?.id} projects={projects}/> : <p role="status">Serviço de avaliação indisponível.</p>}</div></div>
         <div className="criteria-list">{CRITERIA.map((c,i)=><div key={c}><span>{i+1}. {c}</span><b>{Math.round(WEIGHTS[i]*100)}%</b></div>)}</div>
         <p className="note">Modelo B: um mesmo código pode avaliar projetos diferentes, mas não pode avaliar o mesmo projeto duas vezes. O código é um token ao portador, não identifica uma pessoa.</p>
       </section>}
       {view === 'ranking' && <section className="section"><div className="section-heading"><div><span className="eyebrow">RESULTADOS INDICATIVOS</span><h2>Ranking das mostras</h2><p>Classificação independente por modalidade, sem misturar os resultados.</p></div></div>
         <div className="rank-switch">{['Mostra Nacional','Mostra de Extensão'].map(m=><button key={m} aria-pressed={rankMode===m} className={rankMode===m?'selected':''} onClick={()=>setRankMode(m)}>{m}</button>)}</div>
         <div className="service-card ranking-card"><div className="service-icon"><Trophy size={26}/></div><div><h3>Consultar resultados atualizados</h3><p>O ranking público é calculado no servidor e exibe apenas agregados. Projetos com menos de cinco avaliações aguardam amostra mínima.</p>{gatewayUrl ? <GatewayPanel key={rankMode} url={gatewayUrl} modality={rankMode} projects={projects}/> : <p role="status">Ranking indisponível.</p>}</div></div>
-        <div className="ranking-rules"><b>Como a classificação funciona</b><p>Média ponderada: 30% criatividade, 30% clareza, 25% relevância e 15% demonstração. Empates são ordenados pelo título e, depois, pelo ID. A posição só aparece a partir de cinco avaliações válidas.</p></div>
+        <div className="ranking-rules"><b>Como a classificação funciona</b><p>Média aritmética simples: soma das quatro notas dividida por quatro. Cada critério vale 25%. Empates são ordenados pelo título e, depois, pelo ID. A posição só aparece a partir de cinco avaliações válidas.</p></div>
       </section>}
     </main>
     <footer><div><b>Universo IF Avalia</b><span>Participação popular educativa · IFMA 2026.2</span></div><p>Avaliação popular de caráter educativo e indicativo; não substitui o julgamento oficial do evento.</p></footer>
-    <nav className="mobile-nav" aria-label="Navegação inferior">{views.map(({id,label,icon:Icon})=><button key={id} className={view===id?'active':''} onClick={()=>navigate(id)}><Icon size={20}/><span>{label}</span></button>)}</nav>
+    <nav className="mobile-nav" aria-label="Navegação inferior">{views.map(({id,label,icon:Icon})=><button key={id} className={view===id?'active':''} aria-current={view===id?'page':undefined} onClick={()=>navigate(id)}><Icon size={20}/><span>{label}</span></button>)}</nav>
   </div>;
 }
 function ProjectCard({project:p,onClick}:{project:Project;onClick:()=>void}) {

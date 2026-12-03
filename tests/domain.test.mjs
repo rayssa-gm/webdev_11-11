@@ -5,7 +5,7 @@ const data = JSON.parse(readFileSync(new URL('../public/data/catalogo.json', imp
 const normalize = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 const score = ns => {
   if (!Array.isArray(ns) || ns.length !== 4 || ns.some(n => !Number.isInteger(n) || n < 1 || n > 5)) throw Error('invalid');
-  return ns.reduce((a,n,i)=>a+n*[.3,.3,.25,.15][i],0);
+  return ns.reduce((a,n,i)=>a+n*[.25,.25,.25,.25][i],0);
 };
 test('catálogo contém 46 projetos: 24 nacionais e 22 extensão',()=>{
   assert.equal(data.projetos.length,46);
@@ -20,7 +20,7 @@ test('campos obrigatórios, dias e fontes estão presentes',()=>{
     assert.ok(p.fontes.length);
   }
 });
-test('pontuação ponderada de [4,5,4,3] é 4,15',()=>assert.equal(score([4,5,4,3]),4.15));
+test('média simples de [4,5,4,3] é 4,00',()=>assert.equal(score([4,5,4,3]),4));
 test('notas ausentes, decimais e fora da escala são rejeitadas',()=>{
   for(const ns of [[],[1,2,3],[1,2,3,4.5],[0,2,3,4],[1,2,3,6]]) assert.throws(()=>score(ns));
 });
