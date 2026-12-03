@@ -1,39 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { CRITERIA, weightedScore, type Project } from './domain';
 
-// Demonstração exclusivamente local: nenhuma requisição ou gravação oficial.
-const demoCode = 'DEMO-UNIVERSO-IF-2026';
-type DemoVote = { project: string; code: string; scores: number[]; receipt: string };
-const demoVotes: DemoVote[] = [];
-function demoReply<T>(data: unknown): Reply<T> { return { ok: true, data: data as T }; }
-function demoApi<T>(url: string, projects: Project[], init?: RequestInit): Reply<T> {
-  if (url.endsWith('/bootstrap')) return demoReply<T>({ status: 'ABERTA', minRanking: 5 });
-  if (url.endsWith('/vote')) {
-    const p = JSON.parse(String(init?.body));
-    if (p.codigo !== demoCode) return { ok: false, error: 'CODIGO_INVALIDO_OU_DESABILITADO' };
-    if (!projects.some(x => x.id === p.id_projeto)) return { ok: false, error: 'PROJETO_INVALIDO' };
-    const score = weightedScore(p.notas);
-    const prior = demoVotes.find(x => x.receipt === p.id_requisicao);
-    if (prior) return prior.project === p.id_projeto && JSON.stringify(prior.scores) === JSON.stringify(p.notas)
-      ? demoReply<T>({ receipt: prior.receipt, score }) : { ok: false, error: 'ID_REQUISICAO_REUTILIZADO' };
-    if (demoVotes.some(x => x.project === p.id_projeto && x.code === p.codigo)) return { ok: false, error: 'VOTO_DUPLICADO' };
-    demoVotes.push({ project: p.id_projeto, code: p.codigo, scores: p.notas, receipt: p.id_requisicao });
-    return demoReply<T>({ receipt: p.id_requisicao, score });
-  }
-  const modality = new URL(url, 'https://demo.invalid').searchParams.get('modalidade');
-  const items = projects.filter(p => p.modalidade === modality).map((p, i) => {
-    const seed = i < 3 ? Array.from({length: 5}, (_, j) => [5-i, 4, 3+j%3, 4]) : [];
-    const notes = [...seed, ...demoVotes.filter(v => v.project === p.id).map(v => v.scores)];
-    const total = notes.length;
-    const media = total >= 5 ? notes.reduce((sum, n) => sum + weightedScore(n), 0)/total : null;
-    const criterios = total >= 5 ? CRITERIA.map((_, k) => notes.reduce((sum, n) => sum+n[k], 0)/total) : null;
-    return { id: p.id, titulo: p.titulo, total, media, criterios, posicao: null as number | null };
-  }).sort((a,b) => (b.media ?? -1)-(a.media ?? -1) || a.titulo.localeCompare(b.titulo,'pt-BR') || a.id.localeCompare(b.id));
-  let pos = 0;
-  for (const item of items) if (item.media !== null) item.posicao = ++pos;
-  return demoReply<T>({ minimum: 5, items });
-}
-
 type Item = {
   id: string;
   titulo: string;
@@ -66,28 +33,28 @@ async function api<T>(url: string, init?: RequestInit): Promise<Reply<T>> {
   return reply;
 }
 
-export function GatewayPanel({ url, projectId, modality, projects, demo = false }: {
-  url: string; projectId?: string; modality?: string; projects: Project[]; demo?: boolean;
+export function GatewayPanel({ url, projectId, modality, projects }: {
+  url: string; projectId?: string; modality?: string; projects: Project[];
 }) {
-  const base = demo ? 'https://demo.invalid' : url.replace(/\/$/, '');
+  const base = url.replace(/\/$/, '');
   return modality
-    ? <RankingPanel base={base} modality={modality} projects={projects} demo={demo}/>
-    : <VoteForm base={base} projectId={projectId} projects={projects} demo={demo}/>;
+    ? <RankingPanel base={base} modality={modality}/>
+    : <VoteForm base={base} projectId={projectId} projects={projects}/>;
 }
 
-function useGatewayData<T>(url: string, projects: Project[], demo: boolean) {
+function useGatewayData<T>(url: string) {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<{ data?: T; error?: boolean }>({});
   useEffect(() => {
     const controller = new AbortController();
-    (demo ? Promise.resolve(demoApi<T>(url, projects)) : api<T>(url, { signal: controller.signal })).then(reply => {
+    api<T>(url, { signal: controller.signal }).then(reply => {
       if (!reply.ok) throw new Error(reply.error);
       if (!controller.signal.aborted) setState({ data: reply.data });
     }).catch(() => {
       if (!controller.signal.aborted) setState({ error: true });
     });
     return () => controller.abort();
-  }, [url, attempt, projects, demo]);
+  }, [url, attempt]);
   return { ...state, retry: () => { setState({}); setAttempt(value => value + 1); } };
 }
 
@@ -96,9 +63,9 @@ function Retry({ onClick }: { onClick: () => void }) {
     <button className="button secondary" type="button" onClick={onClick}>Tentar novamente</button></>;
 }
 
-function RankingPanel({ base, modality, projects, demo }: { base: string; modality: string; projects: Project[]; demo: boolean }) {
+function RankingPanel({ base, modality }: { base: string; modality: string }) {
   const { data, error, retry } = useGatewayData<Ranking>(
-    base + '/ranking?modalidade=' + encodeURIComponent(modality), projects, demo,
+    base + '/ranking?modalidade=' + encodeURIComponent(modality),
   );
   if (error || (data && (!Array.isArray(data.items) || !Number.isInteger(data.minimum)))) {
     return <Retry onClick={retry}/>;
@@ -106,12 +73,14 @@ function RankingPanel({ base, modality, projects, demo }: { base: string; modali
   if (!data) return <p role="status">Carregando resultados…</p>;
   return <>
     <h4>{modality}</h4>
+    <div className="rank-summary"><div><strong>{data.items.length}</strong><span>Projetos</span></div><div><strong>{data.items.reduce((n, item) => n + item.total, 0)}</strong><span>Avaliações registradas</span></div><div><strong>{data.items.filter(item => item.posicao !== null).length}</strong><span>Projetos classificados</span></div></div>
+    {data.items.every(item => item.posicao === null) && <p className="note">A classificação será exibida quando os projetos atingirem a amostra mínima de {data.minimum} avaliações.</p>}
     <button className="button secondary print-ranking" type="button" onClick={() => window.print()}>
       Imprimir relatório
     </button>
     {data.items.length === 0 && <p role="status">Nenhum projeto encontrado nesta modalidade.</p>}
     <ul className="gateway-rank">
-      {data.items.map(item => <li className="ranking-rules" key={item.id}>
+      {data.items.map(item => <li className={item.posicao !== null ? "ranking-rules ranked-item" : "ranking-rules"} key={item.id}>
         <b>{item.posicao !== null ? item.posicao + 'º · ' : ''}{item.titulo}</b>
         <p>{item.total} {item.total === 1 ? 'avaliação' : 'avaliações'} · {item.media === null
           ? 'Aguardando amostra mínima de ' + data.minimum : decimal.format(item.media) + ' / 5'}</p>
@@ -123,8 +92,8 @@ function RankingPanel({ base, modality, projects, demo }: { base: string; modali
   </>;
 }
 
-function VoteForm({ base, projectId, projects, demo }: { base: string; projectId?: string; projects: Project[]; demo: boolean }) {
-  const { data, error, retry } = useGatewayData<{ status: string }>(base + '/bootstrap', projects, demo);
+function VoteForm({ base, projectId, projects }: { base: string; projectId?: string; projects: Project[] }) {
+  const { data, error, retry } = useGatewayData<{ status: string }>(base + '/bootstrap');
   const [closed, setClosed] = useState(false);
   const [project, setProject] = useState(projectId || '');
   const [code, setCode] = useState('');
@@ -154,8 +123,7 @@ function VoteForm({ base, projectId, projects, demo }: { base: string; projectId
     try {
       const fingerprint = JSON.stringify([project, token, scores]);
       if (request.current?.fingerprint !== fingerprint) request.current = { fingerprint, id: crypto.randomUUID() };
-      const send = demo ? (url: string, init: RequestInit) => Promise.resolve(demoApi<{ receipt: string; score: number }>(url, projects, init)) : api<{ receipt: string; score: number }>;
-      const reply = await send(base + '/vote', {
+      const reply = await api<{ receipt: string; score: number }>(base + '/vote', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id_requisicao: request.current.id, id_projeto: project, codigo: token, notas: scores }),
       });
@@ -167,7 +135,7 @@ function VoteForm({ base, projectId, projects, demo }: { base: string; projectId
       if (reply.data.receipt !== request.current.id || !Number.isFinite(reply.data.score)) {
         throw new Error('Recibo inválido');
       }
-      setMessage((demo ? 'Avaliação demonstrativa registrada. Recibo: ' : 'Avaliação registrada. Recibo: ') + reply.data.receipt + ' · Nota: ' + decimal.format(reply.data.score));
+      setMessage('Avaliação registrada. Recibo: ' + reply.data.receipt + ' · Nota: ' + decimal.format(reply.data.score));
       setCode('');
       setScores([0, 0, 0, 0]);
       request.current = null;
@@ -181,9 +149,8 @@ function VoteForm({ base, projectId, projects, demo }: { base: string; projectId
 
   if (error) return <Retry onClick={retry}/>;
   return <form className="gateway-form" onSubmit={submit}>
-    <p role="status">{demo && "DEMONSTRAÇÃO · "}{data ? open ? 'Votação aberta' : 'Votação fechada' : 'Consultando situação…'}</p>
-    {demo && <p>Dados fictícios, apenas nesta sessão. Código de teste: <b>{demoCode}</b></p>}
-    <fieldset disabled={busy || !open}>
+    <p className={open ? "status-open" : "note"} role="status">{data ? open ? 'Votação aberta' : 'Votação fechada' : 'Consultando situação…'}</p>
+    <p>Selecione um projeto, informe seu código de participação e atribua uma nota a cada critério.</p><fieldset disabled={busy || !open}>
       <label>Projeto<select required value={project} onChange={e => setProject(e.target.value)}>
         <option value="">Selecione</option>
         {projects.map(item => <option key={item.id} value={item.id}>{item.id} · {item.titulo}</option>)}
@@ -195,6 +162,7 @@ function VoteForm({ base, projectId, projects, demo }: { base: string; projectId
         <option value="">Selecione uma nota de 1 a 5</option>
         {[1, 2, 3, 4, 5].map(value => <option key={value}>{value}</option>)}
       </select></label>)}
+      {scores.every(n => n >= 1 && n <= 5) && <p className="score-preview">Nota ponderada: <strong>{decimal.format(weightedScore(scores))} / 5</strong></p>}
       <button className="button primary" type="submit">{busy ? 'Enviando…' : 'Enviar avaliação'}</button>
     </fieldset>
     <p role="status">{message}</p>

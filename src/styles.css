@@ -21,3 +21,22 @@
   .app-shell, .main-content, .section { padding: 0; }
   .gateway-rank li { break-inside: avoid; }
 }
+
+/* Interface pública final */
+.hero-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.hero-primary{background:var(--lime);color:var(--green)}
+.hero-secondary{background:transparent;color:white;border:1px solid #a5bdb3}
+.hero-actions .button{min-height:44px}
+.ranking-card{max-width:none;width:100%}
+.ranking-card .ranking-rules{max-width:none}
+.rank-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}
+.rank-summary>div{background:#f5f7f3;border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:5px}
+.rank-summary strong{font:800 26px Manrope,sans-serif}
+.rank-summary span{font-size:12px;color:var(--muted)}
+.ranked-item{border-left-color:#477a49;background:#e5f0e3}
+.gateway-form .status-open{display:inline-block;background:#e5f0e3;color:#245b36;font-weight:700;padding:8px 12px;border-radius:8px}
+.gateway-form .score-preview{background:#eef3e8;padding:12px;border-radius:8px;color:var(--green)}
+.gateway-form input,.gateway-form select{min-height:44px}
+.gateway-form .button{min-height:44px}
+@media(max-width:650px){.rank-summary{gap:6px}.rank-summary>div{padding:9px}.rank-summary strong{font-size:21px}.rank-summary span{font-size:10px;overflow-wrap:anywhere}.ranking-card{display:block}.ranking-card .service-icon{margin-bottom:12px}.hero-actions .button{font-size:12px}}
+@media print{.rank-summary>div{break-inside:avoid}}
