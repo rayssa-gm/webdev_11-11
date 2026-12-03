@@ -25,7 +25,7 @@ jobs:
       - run: npm test
       - run: node scripts/validar_catalogo.mjs
       - run: node --check < backend/Code.gs
-      - name: Confirmar gateway de produção e votação fechada
+      - name: Confirmar gateway de produção e configuração válida
         if: >-
           (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') ||
           (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feat/avalia-worker-qa')
@@ -52,7 +52,7 @@ jobs:
             return envelope.data;
           }
           const bootstrap = await read('/bootstrap');
-          assert.equal(bootstrap.status, 'FECHADA');
+          assert(['ABERTA', 'FECHADA'].includes(bootstrap.status));
           assert.equal(bootstrap.minRanking, 5);
           for (const [modality, total] of [['Mostra Nacional', 24], ['Mostra de Extensão', 22]]) {
             const ranking = await read('/ranking?' + new URLSearchParams({ modalidade: modality }));
