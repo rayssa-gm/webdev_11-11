@@ -1,4 +1,4 @@
-export const WEIGHTS = [0.30, 0.30, 0.25, 0.15] as const;
+export const WEIGHTS = [0.25, 0.25, 0.25, 0.25] as const;
 export const CRITERIA = [
   'Criatividade e inovação',
   'Clareza da apresentação',
