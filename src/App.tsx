@@ -13,6 +13,7 @@ const views: { id: View; label: string; icon: typeof BookOpen }[] = [
   { id: 'ranking', label: 'Ranking', icon: Trophy },
 ];
 function App() {
+  const [demo, setDemo] = useState(() => new URLSearchParams(location.search).get('demo') === '1');
   const [view, setView] = useState<View>('projetos');
   const [selected, setSelected] = useState<Project | null>(null);
   const [query, setQuery] = useState('');
@@ -46,6 +47,7 @@ function App() {
       <span className="prototype">PROTÓTIPO ACADÊMICO</span>
     </header>
     <main className="main-content">
+      <div className="ranking-rules"><button className="button secondary" type="button" aria-pressed={demo} onClick={() => setDemo(v => !v)}>{demo ? "Sair da demonstração" : "Modo de demonstração"}</button>{demo && <p role="status"><b>DEMONSTRAÇÃO — dados fictícios.</b> Avaliações simuladas somente nesta sessão, sem envio à planilha oficial. Recarregar a página reinicia os dados.</p>}</div>
       <section className="hero">
         <div className="hero-copy">
           <span className="eyebrow">MOSTRAS · 17 E 18 DE NOVEMBRO</span>
@@ -72,13 +74,13 @@ function App() {
       </section>}
       {view === 'avaliar' && <section className="section"><div className="section-heading"><div><span className="eyebrow">PARTICIPE</span><h2>Avalie um projeto</h2></div></div>
         {selected && <div className="selected-project"><span>PROJETO SELECIONADO</span><b>{selected.titulo}</b><small>{selected.id} · {selected.modalidade}</small></div>}
-        <div className="service-card"><div className="service-icon"><Star size={26}/></div><div><h3>Formulário de avaliação</h3>{gatewayUrl ? <GatewayPanel key={selected?.id || 'vote'} url={gatewayUrl} projectId={selected?.id} projects={projects}/> : <p role="status">Serviço de avaliação indisponível.</p>}</div></div>
+        <div className="service-card"><div className="service-icon"><Star size={26}/></div><div><h3>Formulário de avaliação</h3>{(gatewayUrl || demo) ? <GatewayPanel key={String(demo) + (selected?.id || 'vote')} url={gatewayUrl || ''} demo={demo} projectId={selected?.id} projects={projects}/> : <p role="status">Serviço de avaliação indisponível.</p>}</div></div>
         <div className="criteria-list">{CRITERIA.map((c,i)=><div key={c}><span>{i+1}. {c}</span><b>{Math.round(WEIGHTS[i]*100)}%</b></div>)}</div>
         <p className="note">Modelo B: um mesmo código pode avaliar projetos diferentes, mas não pode avaliar o mesmo projeto duas vezes. O código é um token ao portador, não identifica uma pessoa.</p>
       </section>}
       {view === 'ranking' && <section className="section"><div className="section-heading"><div><span className="eyebrow">RESULTADOS INDICATIVOS</span><h2>Ranking das mostras</h2><p>Classificação independente por modalidade, sem misturar os resultados.</p></div></div>
         <div className="rank-switch">{['Mostra Nacional','Mostra de Extensão'].map(m=><button key={m} aria-pressed={rankMode===m} className={rankMode===m?'selected':''} onClick={()=>setRankMode(m)}>{m}</button>)}</div>
-        <div className="service-card ranking-card"><div className="service-icon"><Trophy size={26}/></div><div><h3>Consultar resultados atualizados</h3><p>O ranking público é calculado no servidor e exibe apenas agregados. Projetos com menos de cinco avaliações aguardam amostra mínima.</p>{gatewayUrl ? <GatewayPanel key={rankMode} url={gatewayUrl} modality={rankMode} projects={projects}/> : <p role="status">Ranking indisponível.</p>}</div></div>
+        <div className="service-card ranking-card"><div className="service-icon"><Trophy size={26}/></div><div><h3>Consultar resultados atualizados</h3><p>{demo ? 'Ranking demonstrativo calculado localmente com dados fictícios.' : 'O ranking público é calculado no servidor e exibe apenas agregados.'} Projetos com menos de cinco avaliações aguardam amostra mínima.</p>{(gatewayUrl || demo) ? <GatewayPanel key={String(demo) + rankMode} url={gatewayUrl || ''} demo={demo} modality={rankMode} projects={projects}/> : <p role="status">Ranking indisponível.</p>}</div></div>
         <div className="ranking-rules"><b>Como a classificação funciona</b><p>Média ponderada: 30% criatividade, 30% clareza, 25% relevância e 15% demonstração. Empates são ordenados pelo título e, depois, pelo ID. A posição só aparece a partir de cinco avaliações válidas.</p></div>
       </section>}
     </main>
