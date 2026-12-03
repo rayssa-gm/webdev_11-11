@@ -171,7 +171,7 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
       <p className="note">Use o código individual entregue pela organização. Ele pode ser reutilizado em projetos diferentes.</p>
       <p role="status">{scores.filter(Boolean).length} de 4 critérios preenchidos</p>
       {CRITERIA.map((label, i) => <fieldset className="score-group" key={label}><legend>{label} · {Math.round(WEIGHTS[i]*100)}%</legend><div className="score-options">{[1,2,3,4,5].map(value => <label key={value} className={scores[i] === value ? 'score-selected' : ''}><input type="radio" name={'score-'+i} required checked={scores[i] === value} onChange={() => setScores(old => old.map((score,j) => i === j ? value : score))}/><span>{value}</span></label>)}</div><small>1 — menor nota · 5 — maior nota</small></fieldset>)}
-      {scores.every(n => n >= 1 && n <= 5) && <p className="score-preview">Nota ponderada: <strong>{decimal.format(weightedScore(scores))} / 5</strong></p>}
+      {scores.every(n => n >= 1 && n <= 5) && <p className="score-preview">Média simples: <strong>{decimal.format(weightedScore(scores))} / 5</strong></p>}
       <button className="button primary" type="submit">{busy ? 'Enviando…' : 'Enviar avaliação'}</button>
     </fieldset>
     <p role="status">{message}</p>{receipt && <div className="receipt-actions"><a className="button secondary" href="#/ranking">Consultar ranking</a><button type="button" className="button secondary" onClick={() => {setProject(''); setProjectQuery(''); setReceipt(''); setMessage('');}}>Avaliar outro projeto</button></div>}<button type="button" className="button secondary" disabled={busy} onClick={() => setCode('')}>Limpar código deste formulário</button>
