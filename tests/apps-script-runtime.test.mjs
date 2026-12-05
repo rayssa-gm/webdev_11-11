@@ -251,3 +251,18 @@ test('admin altera quota e substitui somente projeto pendente',()=>{
  assert.throws(()=>context.journey_({codigo:token}),/VOTACAO_FECHADA/);
  assert.equal(ss.getSheetByName('Atribuicoes').getLastRow(),before);
  });
+
+test('limite administrativo rejeita tentativas inválidas sem bloquear credencial correta',()=>{
+ const {context,props}=makeRuntime();const codigo='QA-ADMIN-SINTETICO-12345678901234567890';props.set('AVALIA_ADMIN_SECRET',codigo);
+ for(let i=0;i<10;i++)assert.throws(()=>context.guardAdmin_({codigo:'invalid'}),/NAO_AUTORIZADO/);
+ assert.throws(()=>context.guardAdmin_({codigo:'invalid'}),/LIMITE_DE_TAXA_TEMPORARIO/);
+ assert.doesNotThrow(()=>context.guardAdmin_({codigo}));
+});
+test('migração fechada preserva histórico e códigos',()=>{
+ const {context,ss}=makeRuntime({openVoting:false});context.registerVoteCode_(token);
+ const votes=ss.getSheetByName('Avaliacoes');votes.appendRow(['historico','hash','EXT-001',4,5,4,3,4,new Date(),'VALIDO']);
+ const before=JSON.stringify(votes.values),codes=JSON.stringify(ss.getSheetByName('Codigos').values);
+ context.configureJourney_();context.configureJourney_();
+ assert.equal(JSON.stringify(votes.values),before);assert.equal(JSON.stringify(ss.getSheetByName('Codigos').values),codes);
+ assert.equal(ss.getSheetByName('Configuracao').values.filter(r=>r[0]==='PROJETOS_POR_AVALIADOR').length,1);
+});
