@@ -130,3 +130,17 @@ html.avalia-contrast .demo-passport .score-selected span{outline:3px solid yello
  .demo-passport button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
  .demo-passport svg{max-width:100%;height:auto}
 }
+
+/* v4.2 — experiência mobile */
+[hidden]{display:none!important}
+.radar-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0}
+.radar-value{min-width:0;border:1px solid #b8cbbd;border-radius:12px;padding:12px;background:#f5f8f4;color:#123e35;break-inside:avoid}
+.radar-value h5{font-size:1rem;line-height:1.4;margin:0 0 10px;overflow-wrap:break-word}
+.radar-value dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0}
+.radar-value dt{font-size:.82rem;color:#40574a}.radar-value dd{margin:4px 0 0;font-size:1.05rem;font-weight:750;font-variant-numeric:tabular-nums}
+.journey-next{border:2px solid #54866a;border-radius:12px;background:#e9f2e8;padding:14px;margin:14px 0;color:#123e35;overflow-wrap:break-word}
+.journey-next h4{font-size:1.05rem;line-height:1.45;margin:6px 0}.journey-next p{margin:0;font-size:.9rem}.journey-next small{font-weight:700;font-size:.85rem}
+.journey-list summary{cursor:pointer;font-weight:700;padding:12px 0;min-height:44px;box-sizing:border-box}.journey-list .journey-cards li{gap:5px;padding:10px}.journey-list .journey-cards li>strong{font-size:.95rem;line-height:1.45}
+.demo-code code{font-size:1rem;letter-spacing:.03em}.demo-passport [role=status]{overflow-wrap:anywhere}
+.rank-summary span,.rank-progress small,.score-group small,.journey-cards small{color:#40574a;font-size:.85rem;line-height:1.5}
+@media(max-width:650px){.radar-values{grid-template-columns:minmax(0,1fr)}.rank-summary span{font-size:.75rem}.journey-passport,.demo-passport{line-height:1.55}.journey-meta{flex-wrap:wrap}.radar-value{padding:12px}.journey-next{padding:12px}}
