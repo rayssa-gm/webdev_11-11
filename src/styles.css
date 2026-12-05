@@ -93,3 +93,10 @@ html.avalia-contrast .journey-passport progress,html.avalia-contrast .admin-inte
 .gateway-form fieldset,.gateway-form select,.admin-intelligence select{min-width:0;max-width:100%}
 .admin-intelligence button{margin:4px 4px 4px 0}
 .gateway-rank details>button{margin:8px 8px 0 0}
+
+/* Organização dos controles administrativos */
+.admin-intelligence label{display:grid;gap:6px;margin:12px 0;font-size:14px;font-weight:600}
+.admin-intelligence input,.admin-intelligence select{display:block;width:100%;box-sizing:border-box;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:#fff;color:#123e35;font:inherit;font-size:16px}
+.admin-intelligence details{padding:12px 0;margin:8px 0;border-top:1px solid var(--line)}
+.admin-intelligence summary{cursor:pointer;font-weight:700;padding:8px 0}
+.admin-intelligence button:disabled{opacity:.55;cursor:not-allowed}
