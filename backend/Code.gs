@@ -234,10 +234,11 @@ function journey_(payload) {
     const votes=rows('Avaliacoes',10).filter(r=>String(r[9])==='VALIDO');
     const done=new Set(votes.filter(r=>String(r[1])===hash).map(r=>String(r[2])));
     const assignments=rows('Atribuicoes',2);
+    const enabled=new Set(rows('Codigos',3).filter(r=>r[1]===true).map(r=>String(r[0])));
     let ids=assignments.filter(r=>String(r[0])===hash).map(r=>String(r[1]));
     if(!ids.length){
       if(String(readConfig_().STATUS_VOTACAO)!=='ABERTA') throw new Error('VOTACAO_FECHADA');
-      const load=id=>votes.filter(r=>String(r[2])===id).length+assignments.filter(r=>String(r[1])===id && !votes.some(v=>String(v[1])===String(r[0]) && String(v[2])===id)).length;
+      const load=id=>votes.filter(r=>String(r[2])===id).length+assignments.filter(r=>enabled.has(String(r[0])) && String(r[1])===id && !votes.some(v=>String(v[1])===String(r[0]) && String(v[2])===id)).length;
       ids=PROJECTS.filter(p=>done.has(p.id)).map(p=>p.id);
       const candidates=PROJECTS.filter(p=>!done.has(p.id)).sort((a,b)=>load(a.id)-load(b.id)||a.id.localeCompare(b.id));
       const configured=Number(readConfig_().PROJETOS_POR_AVALIADOR || 5);
@@ -260,9 +261,11 @@ function adminOverview_(payload) {
   const rows=(name,n)=>{const sh=ss.getSheetByName(name);return sh.getLastRow()>1?sh.getRange(2,1,sh.getLastRow()-1,n).getValues():[];};
   const votes=rows('Avaliacoes',10).filter(r=>String(r[9])==='VALIDO');
   const assigned=rows('Atribuicoes',2);
+  const enabled=new Set(rows('Codigos',3).filter(r=>r[1]===true).map(r=>String(r[0])));
+  const activeAssignments=assigned.filter(r=>enabled.has(String(r[0])));
   const completed=new Set(votes.map(r=>String(r[1])+':'+String(r[2])));
   const minimum=Number(readConfig_().MIN_RANKING||MIN_RANKING);
-  const items=PROJECTS.map(p=>({id:p.id,titulo:p.titulo,modalidade:p.modalidade,total:votes.filter(r=>String(r[2])===p.id).length,pendentes:assigned.filter(r=>String(r[1])===p.id&&!completed.has(String(r[0])+':'+p.id)).length}));
+  const items=PROJECTS.map(p=>({id:p.id,titulo:p.titulo,modalidade:p.modalidade,total:votes.filter(r=>String(r[2])===p.id).length,pendentes:activeAssignments.filter(r=>String(r[1])===p.id&&!completed.has(String(r[0])+':'+p.id)).length}));
   return {minimum,items,total:votes.length,ativos:new Set(votes.map(r=>String(r[1]))).size,cobertura:items.filter(p=>p.total>=minimum).length};
 }
 
