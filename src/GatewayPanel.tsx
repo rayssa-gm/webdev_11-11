@@ -38,10 +38,12 @@ async function api<T>(url: string, init?: RequestInit): Promise<Reply<T>> {
 export function GatewayPanel({ url, projectId, modality, projects }: {
   url: string; projectId?: string; modality?: string; projects: Project[];
 }) {
+  const [contrast,setContrast]=useState(false);
+  useEffect(()=>{document.documentElement.classList.toggle('avalia-contrast',contrast);return ()=>document.documentElement.classList.remove('avalia-contrast');},[contrast]);
   const base = url.replace(/\/$/, '');
-  return modality
+  return <><button type="button" className="button secondary" aria-pressed={contrast} onClick={()=>setContrast(v=>!v)}>Alto contraste</button>{modality
     ? <RankingPanel base={base} modality={modality}/>
-    : <><VoteForm base={base} projectId={projectId} projects={projects}/><details><summary>Área da organização</summary><AdminPanel base={base}/></details></>;
+    : <><VoteForm base={base} projectId={projectId} projects={projects}/><details><summary>Área da organização</summary><AdminPanel base={base}/></details></>}</>;
 }
 
 function useGatewayData<T>(url: string) {
@@ -93,7 +95,7 @@ function RankingPanel({ base, modality }: { base: string; modality: string }) {
           ? 'Aguardando amostra mínima de ' + data.minimum : decimal.format(item.media) + ' / 5'}</p>
         <div className="rank-progress"><progress aria-label={'Avaliações para classificação de ' + item.id} max={data.minimum} value={Math.min(item.total, data.minimum)}/><small>{item.total >= data.minimum ? 'Amostra mínima atingida' : 'Faltam ' + (data.minimum - item.total) + ' avaliações'}</small></div><div className="rank-links"><a className="button secondary" href={'#/projetos/' + item.id}>Ver projeto</a><a className="button primary" href={'#/avaliar/' + item.id}>Avaliar</a></div>
         {item.criterios && <details><summary>Médias por critério</summary>
-          <Radar item={item} items={data.items}/>
+          <Radar item={item} items={data.items}/><button type="button" className="button secondary" onClick={()=>{const report=document.createElement('a');const url=URL.createObjectURL(new Blob([JSON.stringify({projeto:item.id,titulo:item.titulo,modalidade,avaliacoes:item.total,media:item.media,criterios:CRITERIA.map((nome,i)=>({nome,media:item.criterios![i]}))},null,2)],{type:'application/json'}));report.href=url;report.download=item.id+'-relatorio.json';report.click();URL.revokeObjectURL(url);}}>Exportar relatório individual</button>
         </details>}
       </li>)}
     </ul>
@@ -180,7 +182,7 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
     <h3>Minha Jornada</h3>
     <label>Código individual<input type="password" value={code} disabled={busy||!!journey} onChange={e=>setCode(e.target.value)} autoComplete="off" maxLength={200}/></label>
     {!journey && <button type="button" className="button primary" disabled={busy||!open||code.trim().length<20} onClick={loadJourney}>Acessar minha jornada</button>}
-    {journey && <section aria-label="Passaporte digital"><p role="status">{journey.items.filter(x=>x.completed).length} de {journey.items.length} avaliações concluídas</p><progress aria-label="Progresso da jornada" max={journey.items.length||1} value={journey.items.filter(x=>x.completed).length}/><ul>{journey.items.map(x=>{const p=projects.find(p=>p.id===x.id);return <li key={x.id}>{x.id} · {p?.titulo} · {x.completed?'Concluído':'Pendente'} {!x.completed&&<button type="button" disabled={busy} onClick={()=>{setProject(x.id);setScores([0,0,0,0]);}}>Avaliar</button>}</li>;})}</ul>{journey.next?<button type="button" disabled={busy} onClick={()=>{setProject(journey.next!);setScores([0,0,0,0]);}}>Próxima avaliação recomendada</button>:<p>Parabéns! Jornada concluída.</p>}</section>}
+    {journey && <section aria-label="Passaporte digital"><p role="status">{journey.items.filter(x=>x.completed).length} de {journey.items.length} avaliações concluídas</p><progress aria-label="Progresso da jornada" max={journey.items.length||1} value={journey.items.filter(x=>x.completed).length}/><ul>{journey.items.map(x=>{const p=projects.find(p=>p.id===x.id);return <li key={x.id}>{x.id} · {p?.titulo} · {p?.data} · {p?.inicio}–{p?.fim} · {p?.local} · {x.completed?'Concluído':'Pendente'} {!x.completed&&<button type="button" disabled={busy} onClick={()=>{setProject(x.id);setScores([0,0,0,0]);}}>Avaliar</button>}</li>;})}</ul>{journey.next?<button type="button" disabled={busy} onClick={()=>{setProject(journey.next!);setScores([0,0,0,0]);}}>Próxima avaliação recomendada</button>:<p>Parabéns! Jornada concluída.</p>}</section>}
     <fieldset disabled={busy || !open || !journey || !journey.next}>
       <label>Buscar projeto<input type="search" value={projectQuery} onChange={e => setProjectQuery(e.target.value)} placeholder="Digite o título ou código"/></label>
       <label>Projeto<select required value={project} onChange={e => setProject(e.target.value)}>
