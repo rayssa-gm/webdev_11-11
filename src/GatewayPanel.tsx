@@ -326,6 +326,9 @@ function AdminPanel({base}:{base:string}){
 }
 
 /** Demonstração exclusivamente local: nunca chama o gateway ou grava na planilha. */
+function demoId(){
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+}
 function DemoJourney({projects}:{projects:Project[]}) {
   const [saved]=useState(()=>{try{const x=JSON.parse(sessionStorage.getItem('avalia-demo-v41')||'null');if(x && typeof x.code==='string' && x.code.startsWith('DEMO-') && x.done && typeof x.done==='object')return x as {code:string;done:Record<string,number[]>};}catch{}return null;});
   const [active,setActive]=useState(!!saved);
@@ -337,21 +340,21 @@ function DemoJourney({projects}:{projects:Project[]}) {
   const assigned=projects.slice(0,5);
   const next=assigned.find(p=>!done[p.id]);
   function start(){
-    setCode('DEMO-'+crypto.randomUUID());setDone({});setScores([0,0,0,0]);setReceipt('');setActive(true);
+    setCode('DEMO-'+demoId());setDone({});setScores([0,0,0,0]);setReceipt('');setActive(true);
   }
   const examples:Item[]= [
     {id:'DEMO-A',titulo:'Projeto fictício A',total:5,media:4.5,posicao:1,criterios:[5,4,5,4]},
     {id:'DEMO-B',titulo:'Projeto fictício B',total:5,media:3.75,posicao:2,criterios:[4,4,3,4]}
   ];
-  return <section className="journey-passport" aria-label="Demonstração interativa">
+  return <section className="journey-passport demo-passport" aria-label="Demonstração interativa">
     <h3>Experimente sem código oficial</h3>
     <p>Ambiente de demonstração: notas, recibos e resultados simulados não alteram a avaliação oficial.</p>
     {!active?<button type="button" className="button primary" onClick={start}>Iniciar demonstração</button>:<>
-      <p><strong>Código automático de demonstração:</strong> {code}</p><button type="button" className="button secondary" onClick={()=>{void navigator.clipboard?.writeText(code).then(()=>setReceipt("Código demonstrativo copiado.")).catch(()=>setReceipt("Não foi possível copiar."));}}>Copiar código demonstrativo</button>
+      <p className="demo-code"><strong>Código automático de demonstração:</strong> <code>{code}</code></p><button type="button" className="button secondary" onClick={()=>{if(!navigator.clipboard){setReceipt("Selecione e copie o código manualmente.");return;}void navigator.clipboard.writeText(code).then(()=>setReceipt("Código demonstrativo copiado.")).catch(()=>setReceipt("Não foi possível copiar."));}}>Copiar código demonstrativo</button>
       <p role="status">{Object.keys(done).length} de {assigned.length} avaliações simuladas</p>
       <progress aria-label="Progresso da demonstração" max={assigned.length||1} value={Object.keys(done).length}/>
       <ul className="journey-cards">{assigned.map(p=><li key={p.id}><strong>{p.id} · {p.titulo}</strong><p>{done[p.id]?'Concluído (simulação)':'Pendente'}</p></li>)}</ul>
-      {next?<><h4>Próximo projeto: {next.id}</h4>{CRITERIA.map((label,i)=><fieldset className="score-group" key={label}><legend>{label} · 25%</legend><div className="score-options">{[1,2,3,4,5].map(n=><label key={n} className={scores[i]===n?'score-selected':''}><input type="radio" name={'demo-'+i} checked={scores[i]===n} onChange={()=>setScores(old=>old.map((v,j)=>i===j?n:v))}/><span>{n}</span></label>)}</div></fieldset>)}<button type="button" className="button primary" disabled={scores.some(n=>!n)} onClick={()=>{setDone(old=>({...old,[next.id]:scores}));setReceipt('Recibo simulado: '+crypto.randomUUID()+' · Média '+decimal.format(weightedScore(scores)));setScores([0,0,0,0]);}}>Simular avaliação</button></>:<p>Jornada de demonstração concluída!</p>}
+      {next?<><h4>Próximo projeto: {next.id}</h4>{CRITERIA.map((label,i)=><fieldset className="score-group" key={label}><legend>{label} · 25%</legend><div className="score-options">{[1,2,3,4,5].map(n=><label key={n} className={scores[i]===n?'score-selected':''}><input type="radio" name={'demo-'+i} checked={scores[i]===n} onChange={()=>setScores(old=>old.map((v,j)=>i===j?n:v))}/><span>{n}</span></label>)}</div></fieldset>)}<button type="button" className="button primary" disabled={scores.some(n=>!n)} onClick={()=>{setDone(old=>({...old,[next.id]:scores}));setReceipt('Recibo simulado: '+demoId()+' · Média '+decimal.format(weightedScore(scores)));setScores([0,0,0,0]);}}>Simular avaliação</button></>:<p>Jornada de demonstração concluída!</p>}
       <p role="status">{receipt}</p>
       <details><summary>Explorar radar comparativo (dados fictícios)</summary><Radar item={examples[1]} items={examples}/></details>
       <details className="admin-intelligence"><summary>Conhecer a central administrativa (simulação)</summary><p>Indicadores exclusivamente desta demonstração. Nenhum dado oficial é consultado.</p><div className="rank-summary"><div><strong>{Object.keys(done).length}</strong><span>Avaliações simuladas</span></div><div><strong>{assigned.length-Object.keys(done).length}</strong><span>Pendentes</span></div><div><strong>1</strong><span>Avaliador simulado</span></div></div><table><thead><tr><th>Projeto</th><th>Estado</th><th>Média simulada</th></tr></thead><tbody>{assigned.map(p=><tr key={p.id}><th scope="row">{p.id}</th><td>{done[p.id]?"Concluído":"Pendente"}</td><td>{done[p.id]?decimal.format(weightedScore(done[p.id])):"—"}</td></tr>)}</tbody></table></details>
