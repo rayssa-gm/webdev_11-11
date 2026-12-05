@@ -41,7 +41,7 @@ export function GatewayPanel({ url, projectId, modality, projects }: {
   const base = url.replace(/\/$/, '');
   return modality
     ? <RankingPanel base={base} modality={modality}/>
-    : <VoteForm base={base} projectId={projectId} projects={projects}/>;
+    : <><VoteForm base={base} projectId={projectId} projects={projects}/><details><summary>Área da organização</summary><AdminPanel base={base}/></details></>;
 }
 
 function useGatewayData<T>(url: string) {
@@ -226,5 +226,38 @@ function Radar({item,items}:{item:Item;items:Item[]}) {
     <table><thead><tr><th>Critério</th><th>Projeto</th><th>Líder</th><th>Média</th></tr></thead><tbody>{CRITERIA.map((label,i)=><tr key={label}><th scope="row">{i+1}. {label}</th><td>{decimal.format(own[i])}</td><td>{leader?.criterios?decimal.format(leader.criterios[i]):'—'}</td><td>{decimal.format(mean[i])}</td></tr>)}</tbody></table>
     {eligible.length>1&&<><p>Maior diferença favorável em relação à média: {CRITERIA[best]} ({decimal.format(own[best]-mean[best])}).</p>{gap[improvement]>0&&<p>Maior oportunidade em relação ao líder: {CRITERIA[improvement]} ({decimal.format(gap[improvement])} ponto(s)).</p>}</>}
     {eligible.length<=1&&<p>A comparação ficará mais informativa quando outros projetos atingirem a amostra mínima.</p>}
+  </section>;
+}
+
+type AdminData={minimum:number;total:number;ativos:number;cobertura:number;items:{id:string;titulo:string;modalidade:string;total:number;pendentes:number}[]};
+function AdminPanel({base}:{base:string}){
+  const [secret,setSecret]=useState('');
+  const [data,setData]=useState<AdminData|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState('');
+  async function load(){
+    setBusy(true);setData(null);setMessage('');
+    try{
+      const result=await api<AdminData>(base+'/admin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({codigo:secret})});
+      if(!result.ok){setMessage('Acesso não autorizado ou serviço indisponível.');return;}
+      setData(result.data);
+    }catch{setMessage('Não foi possível consultar os indicadores.');}
+    finally{setBusy(false);setSecret('');}
+  }
+  function download(){
+    if(!data)return;
+    const cell=(v:string|number)=>'"'+String(v).replace(/^[=+@\-\t\r]/,"'$&").replace(/"/g,'""')+'"';
+    const csv=[['Projeto','Título','Modalidade','Avaliações válidas','Atribuições pendentes'],...data.items.map(p=>[p.id,p.titulo,p.modalidade,p.total,p.pendentes])].map(row=>row.map(cell).join(';')).join('\r\n');
+    const url=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
+    const a=document.createElement('a');a.href=url;a.download='universo-if-cobertura.csv';a.click();URL.revokeObjectURL(url);
+  }
+  return <section aria-label="Central de inteligência do evento">
+    <h3>Central de inteligência do evento</h3>
+    {!data&&<><label>Credencial administrativa<input type="password" autoComplete="off" value={secret} disabled={busy} onChange={e=>setSecret(e.target.value)}/></label><button type="button" disabled={busy||secret.length<32} onClick={load}>Consultar indicadores</button></>}
+    <p role="status">{message}</p>
+    {data&&<><div className="rank-summary"><div><strong>{data.total}</strong><span>Avaliações válidas</span></div><div><strong>{data.ativos}</strong><span>Avaliadores ativos</span></div><div><strong>{data.cobertura}/{data.items.length}</strong><span>Projetos com amostra mínima</span></div></div>
+    <p>{data.items.reduce((n,p)=>n+p.pendentes,0)} atribuições pendentes</p>
+    <button type="button" onClick={download}>Exportar cobertura (CSV)</button><button type="button" onClick={()=>{setData(null);setSecret('');}}>Encerrar consulta</button>
+    <div style={{overflowX:'auto'}}><table><thead><tr><th>Projeto</th><th>Avaliações</th><th>Pendentes</th><th>Cobertura</th></tr></thead><tbody>{data.items.map(p=><tr key={p.id}><th scope="row">{p.id} · {p.titulo}</th><td>{p.total}</td><td>{p.pendentes}</td><td><progress aria-label={'Cobertura '+p.id} max={data.minimum} value={Math.min(p.total,data.minimum)}/></td></tr>)}</tbody></table></div></>}
   </section>;
 }
