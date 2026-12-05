@@ -182,7 +182,7 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
     <h3>Minha Jornada</h3>
     <label>Código individual<input type="password" value={code} disabled={busy||!!journey} onChange={e=>setCode(e.target.value)} autoComplete="off" maxLength={200}/></label>
     {!journey && <button type="button" className="button primary" disabled={busy||!open||code.trim().length<20} onClick={loadJourney}>Acessar minha jornada</button>}
-    {journey && <section aria-label="Passaporte digital"><p role="status">{journey.items.filter(x=>x.completed).length} de {journey.items.length} avaliações concluídas</p><progress aria-label="Progresso da jornada" max={journey.items.length||1} value={journey.items.filter(x=>x.completed).length}/><ul>{journey.items.map(x=>{const p=projects.find(p=>p.id===x.id);return <li key={x.id}>{x.id} · {p?.titulo} · {p?.data} · {p?.inicio}–{p?.fim} · {p?.local} · {x.completed?'Concluído':'Pendente'} {!x.completed&&<button type="button" disabled={busy} onClick={()=>{setProject(x.id);setScores([0,0,0,0]);}}>Avaliar</button>}</li>;})}</ul>{journey.next?<button type="button" disabled={busy} onClick={()=>{setProject(journey.next!);setScores([0,0,0,0]);}}>Próxima avaliação recomendada</button>:<p>Parabéns! Jornada concluída.</p>}</section>}
+    {journey && <section className="journey-passport" aria-label="Passaporte digital"><p role="status">{journey.items.filter(x=>x.completed).length} de {journey.items.length} avaliações concluídas</p><progress aria-label="Progresso da jornada" max={journey.items.length||1} value={journey.items.filter(x=>x.completed).length}/><ul className="journey-cards">{journey.items.map(x=>{const p=projects.find(p=>p.id===x.id);return <li key={x.id} className={x.completed?"journey-done":"journey-pending"}><div className="journey-meta"><strong>{x.id}</strong><span>{x.completed?"✓ Concluído":"Pendente"}</span></div><strong>{p?.titulo}</strong><small>{p?.data} · {p?.inicio}–{p?.fim} · {p?.local}</small> {!x.completed&&<button type="button" disabled={busy} onClick={()=>{setProject(x.id);setScores([0,0,0,0]);}}>Avaliar</button>}</li>;})}</ul>{journey.next?<button type="button" disabled={busy} onClick={()=>{setProject(journey.next!);setScores([0,0,0,0]);}}>Próxima avaliação recomendada</button>:<p>Parabéns! Jornada concluída.</p>}</section>}
     <fieldset disabled={busy || !open || !journey || !journey.next}>
       <label>Buscar projeto<input type="search" value={projectQuery} onChange={e => setProjectQuery(e.target.value)} placeholder="Digite o título ou código"/></label>
       <label>Projeto<select required value={project} onChange={e => setProject(e.target.value)}>
@@ -212,7 +212,7 @@ function Radar({item,items}:{item:Item;items:Item[]}) {
   const gap=own.map((n,i)=>(leader?.criterios?.[i]??n)-n);
   const improvement=gap.reduce((a,b,i,arr)=>b>arr[a]?i:a,0);
   return <section aria-label="Diagnóstico comparativo">
-    <h4>Radar de desempenho</h4>
+    <h4 className="radar-heading">Radar de desempenho</h4>
     <svg viewBox="0 0 300 300" width="100%" style={{maxWidth:360}} role="img" aria-label="Radar de quatro critérios; valores detalhados na tabela abaixo">
       {[1,2,3,4,5].map(n=><polygon key={n} points={polygon([n,n,n,n])} fill="none" stroke="currentColor" opacity=".25"/>)}
       <path d="M150 50V250 M50 150H250" stroke="currentColor" opacity=".3"/>
@@ -266,7 +266,7 @@ function AdminPanel({base}:{base:string}){
     const url=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
     const a=document.createElement('a');a.href=url;a.download='universo-if-cobertura.csv';a.click();URL.revokeObjectURL(url);
   }
-  return <section aria-label="Central de inteligência do evento">
+  return <section className="admin-intelligence" aria-label="Central de inteligência do evento">
     <h3>Central de inteligência do evento</h3>
     {!data&&<><label>Credencial administrativa<input type="password" autoComplete="off" value={secret} disabled={busy} onChange={e=>setSecret(e.target.value)}/></label><button type="button" disabled={busy||secret.length<32} onClick={load}>Consultar indicadores</button></>}
     <p role="status">{message}</p>
