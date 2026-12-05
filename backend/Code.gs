@@ -242,7 +242,7 @@ function journey_(payload) {
       ids=PROJECTS.filter(p=>done.has(p.id)).map(p=>p.id);
       const candidates=PROJECTS.filter(p=>!done.has(p.id)).sort((a,b)=>load(a.id)-load(b.id)||a.id.localeCompare(b.id));
       const configured=Number(readConfig_().PROJETOS_POR_AVALIADOR || 5);
-      const target=Number.isInteger(configured)&&configured>=1&&configured<=46?configured:5;
+      const target=Number.isInteger(configured)&&configured>=1&&configured<=PROJECTS.length?configured:Math.min(5,PROJECTS.length);
       ids=ids.concat(candidates.slice(0,Math.max(0,target-ids.length)).map(p=>p.id));
       if(ids.length) ss.getSheetByName('Atribuicoes').getRange(ss.getSheetByName('Atribuicoes').getLastRow()+1,1,ids.length,2).setValues(ids.map(id=>[hash,id]));
       SpreadsheetApp.flush();
