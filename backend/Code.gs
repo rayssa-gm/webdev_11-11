@@ -9,6 +9,7 @@ const SHEETS = {
   Projetos: ['id','titulo','modalidade','area_tematica','data','inicio','fim','formato','local'],
   Codigos: ['hash_codigo','habilitado','criado_em'],
   Avaliacoes: ['id_requisicao','hash_codigo','id_projeto','nota_1','nota_2','nota_3','nota_4','nota_ponderada','timestamp','estado'],
+  Atribuicoes: ['hash_codigo','id_projeto'],
   Configuracao: ['chave','valor']
 };
 const WEIGHTS = [0.25, 0.25, 0.25, 0.25];
@@ -163,6 +164,8 @@ function submitVote(payload) {
     if (existing.some(function(r){return String(r[1])===hash && String(r[2])===projectId && String(r[9])==='VALIDO';})) {
       throw new Error('VOTO_DUPLICADO');
     }
+    const assigned=ss.getSheetByName('Atribuicoes');
+    if(!assigned || assigned.getLastRow()<2 || !assigned.getRange(2,1,assigned.getLastRow()-1,2).getValues().some(r=>String(r[0])===hash && String(r[1])===projectId)) throw new Error('PROJETO_NAO_ATRIBUIDO');
     const cache = CacheService.getScriptCache();
     const now = Date.now();
     const recent = JSON.parse(cache.get('global_vote_rate') || '[]').filter(function(ts){return now-ts<10000;});
@@ -208,11 +211,40 @@ function doPost(e) {
       return reply({ok:true,data:{status:cfg.status === 'ABERTA' ? 'ABERTA' : 'FECHADA',minRanking:cfg.minRanking}});
     }
     if (body.action === 'ranking') return reply({ok:true,data:getPublicRanking(body.modality)});
+    if (body.action === 'journey') return reply({ok:true,data:journey_(body.payload)});
     if (body.action === 'vote') return reply({ok:true,data:submitVote(body.payload)});
     return reply({ok:false,error:'ACAO_INVALIDA'});
   } catch (err) {
     const message = String(err.message || '');
-    const allowed = ['VOTACAO_FECHADA','VOTO_DUPLICADO','CODIGO_INVALIDO_OU_DESABILITADO','ID_REQUISICAO_REUTILIZADO','LIMITE_DE_TAXA_TEMPORARIO'];
+    const allowed = ['PROJETO_NAO_ATRIBUIDO','VOTACAO_FECHADA','VOTO_DUPLICADO','CODIGO_INVALIDO_OU_DESABILITADO','ID_REQUISICAO_REUTILIZADO','LIMITE_DE_TAXA_TEMPORARIO'];
     return reply({ok:false,error:allowed.indexOf(message)>=0?message:'REQUISICAO_INVALIDA'});
   }
+}
+
+/** Atribuições persistentes, exclusivamente no ambiente v4. Executar migração privada antes de habilitar. */
+function journey_(payload) {
+  const token=String(payload && payload.codigo || '').trim();
+  if(token.length<20 || token.length>200) throw new Error('CODIGO_INVALIDO_OU_DESABILITADO');
+  const lock=LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const ss=spreadsheet_(), hash=hashToken_(token);
+    const rows=(name,n)=>{const sh=ss.getSheetByName(name);return sh.getLastRow()>1?sh.getRange(2,1,sh.getLastRow()-1,n).getValues():[];};
+    if(!rows('Codigos',3).some(r=>String(r[0])===hash && r[1]===true)) throw new Error('CODIGO_INVALIDO_OU_DESABILITADO');
+    const votes=rows('Avaliacoes',10).filter(r=>String(r[9])==='VALIDO');
+    const done=new Set(votes.filter(r=>String(r[1])===hash).map(r=>String(r[2])));
+    const assignments=rows('Atribuicoes',2);
+    let ids=assignments.filter(r=>String(r[0])===hash).map(r=>String(r[1]));
+    if(!ids.length){
+      if(String(readConfig_().STATUS_VOTACAO)!=='ABERTA') throw new Error('VOTACAO_FECHADA');
+      const load=id=>votes.filter(r=>String(r[2])===id).length+assignments.filter(r=>String(r[1])===id && !votes.some(v=>String(v[1])===String(r[0]) && String(v[2])===id)).length;
+      ids=PROJECTS.filter(p=>done.has(p.id)).map(p=>p.id);
+      const candidates=PROJECTS.filter(p=>!done.has(p.id)).sort((a,b)=>load(a.id)-load(b.id)||a.id.localeCompare(b.id));
+      const configured=Number(readConfig_().PROJETOS_POR_AVALIADOR || 5);
+      const target=Number.isInteger(configured)&&configured>=1&&configured<=46?configured:5;
+      ids=ids.concat(candidates.slice(0,Math.max(0,target-ids.length)).map(p=>p.id));
+      if(ids.length) ss.getSheetByName('Atribuicoes').getRange(ss.getSheetByName('Atribuicoes').getLastRow()+1,1,ids.length,2).setValues(ids.map(id=>[hash,id]));
+      SpreadsheetApp.flush();
+    }
+    return {items:ids.map(id=>({id,completed:done.has(id)})),next:ids.find(id=>!done.has(id))||null};
+  } finally {lock.releaseLock();}
 }
