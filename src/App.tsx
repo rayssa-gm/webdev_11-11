@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { ArrowLeft, ArrowUpRight, BookOpen, CalendarDays, Filter, GraduationCap, Search, Star, Trophy } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, BookOpen, CalendarDays, Filter, GraduationCap, PlayCircle, Search, Star, Trophy } from 'lucide-react';
 import catalog from './catalogo.json';
 import { CRITERIA, WEIGHTS, filterProjects, formatDate, type Project } from './domain';
 
@@ -56,10 +56,10 @@ function App() {
         <div className="hero-copy">
           <span className="eyebrow">{eventHeading}</span>
           <h1>Conheça ideias.<br/><em>Valorize projetos.</em></h1>
-          <p>Explore os trabalhos da Mostra Nacional e da Mostra de Extensão. Sua avaliação é uma atividade educativa e indicativa.</p>
-          <div className="hero-actions"><button className="button hero-primary" onClick={()=>navigate("avaliar")}>Avaliar projeto <ArrowUpRight size={17}/></button><button className="button hero-secondary" onClick={()=>navigate("ranking")}>Ver resultados <Trophy size={17}/></button></div><div className="hero-stats"><div><b>{projects.length}</b><span>projetos</span></div><div><b>{String(modalities.length).padStart(2,'0')}</b><span>mostras</span></div><div><b>04</b><span>critérios</span></div></div>
+          <p>Explore o festival de ciência do IFMA. Descubra trabalhos, participe da avaliação e valorize o conhecimento.</p>
+          <div className="hero-actions"><button className="button hero-primary" onClick={()=>navigate("avaliar")}>Avaliar projeto <ArrowUpRight size={17}/></button><button className="button hero-secondary" onClick={()=>navigate("ranking")}>Ver resultados <Trophy size={17}/></button><button className="button hero-demo" onClick={()=>{navigate('avaliar');requestAnimationFrame(()=>document.querySelector('.demo-passport')?.scrollIntoView({block:'start'}));}}>Experimentar demonstração <PlayCircle size={17}/></button></div><div className="hero-stats"><div><b>{projects.length}</b><span>projetos</span></div><div><b>{String(modalities.length).padStart(2,'0')}</b><span>mostras</span></div><div><b>04</b><span>critérios</span></div></div>
         </div>
-        <div className="hero-art" aria-hidden="true"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="art-center"><GraduationCap size={76}/><span>IF</span></div><div className="floating f-one">25%</div><div className="floating f-two">25%</div><div className="floating f-three">25%</div></div>
+        <div className="hero-art" aria-hidden="true"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="art-center"><GraduationCap size={76}/><span>IF</span></div><div className="floating f-one">25%</div><div className="floating f-two">25%</div><div className="floating f-three">25%</div><div className="floating f-four">25%</div></div>
       </section>}
       <nav className="tabs" aria-label="Navegação principal">
         {views.map(({id,label,icon:Icon}) => <button key={id} className={view===id?'tab active':'tab'} onClick={()=>navigate(id)} aria-current={view===id?'page':undefined}><Icon size={18}/>{label}</button>)}
@@ -67,7 +67,7 @@ function App() {
       {view === 'projetos' && <section className="section">
         {selected ? <ProjectDetails project={selected} onBack={()=>navigate('projetos')} onRate={()=>navigate('avaliar',selected)} /> : <>
           <div className="section-heading"><div><span className="eyebrow">CATÁLOGO COMPLETO</span><h2>Projetos em destaque</h2><p>Encontre trabalhos por título, área temática, modalidade ou dia.</p></div><span className="result-count">{filtered.length} de {projects.length}</span></div>
-          <div className="filters">
+          <div className="quick-filters" role="group" aria-label="Filtro rápido por modalidade">{[["","Todas"],["Mostra Nacional","Nacional"],["Mostra de Extensão","Extensão"]].map(([value,label])=><button key={label} type="button" aria-pressed={modality===value} onClick={()=>setModality(value)}>{label}</button>)}</div><div className="filters">
             <label className="search-field"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar pelo título..." aria-label="Buscar pelo título"/></label>
             <label><span>Modalidade</span><select value={modality} onChange={e=>setModality(e.target.value)}><option value="">Todas</option><option>Mostra Nacional</option><option>Mostra de Extensão</option></select></label>
             <label><span>Área temática</span><select value={area} onChange={e=>setArea(e.target.value)}><option value="">Todas as áreas</option>{areas.map(a=><option key={a}>{a}</option>)}</select></label>
@@ -93,7 +93,7 @@ function App() {
   </div>;
 }
 function ProjectCard({project:p,onClick}:{project:Project;onClick:()=>void}) {
-  return <button className="project-card" onClick={onClick}><div className="card-top"><span className={p.modalidade==='Mostra Nacional'?'tag national':'tag extension'}>{p.modalidade}</span><span className="project-id">{p.id}</span></div><h3>{p.titulo}</h3><p className="area">{p.area_tematica}</p><div className="card-meta"><span><CalendarDays size={15}/>{formatDate(p.data)}</span><span>{p.inicio}–{p.fim}</span></div><div className="card-bottom"><span>{p.local} · {p.formato}</span><ArrowUpRight size={17}/></div></button>;
+  return <button className="project-card" onClick={onClick}><div className="card-top"><span className={p.modalidade==='Mostra Nacional'?'tag national':'tag extension'}>{p.modalidade}</span><span className="project-id">{p.id}</span></div><h3>{p.titulo}</h3><p className="area">{p.area_tematica}</p><div className="card-meta"><span><CalendarDays size={15}/>{formatDate(p.data)}</span><span>{p.inicio}–{p.fim}</span></div><div className="card-bottom"><span>{p.local} · {p.formato}</span><span className="card-action">Ver detalhes <ArrowUpRight size={17}/></span></div></button>;
 }
 function ProjectDetails({project:p,onBack,onRate}:{project:Project;onBack:()=>void;onRate:()=>void}) {
   const [showQR,setShowQR]=useState(false);
