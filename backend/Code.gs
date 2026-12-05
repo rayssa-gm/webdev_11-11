@@ -211,12 +211,13 @@ function doPost(e) {
       return reply({ok:true,data:{status:cfg.status === 'ABERTA' ? 'ABERTA' : 'FECHADA',minRanking:cfg.minRanking}});
     }
     if (body.action === 'ranking') return reply({ok:true,data:getPublicRanking(body.modality)});
+    if (body.action === 'admin') return reply({ok:true,data:adminOverview_(body.payload)});
     if (body.action === 'journey') return reply({ok:true,data:journey_(body.payload)});
     if (body.action === 'vote') return reply({ok:true,data:submitVote(body.payload)});
     return reply({ok:false,error:'ACAO_INVALIDA'});
   } catch (err) {
     const message = String(err.message || '');
-    const allowed = ['PROJETO_NAO_ATRIBUIDO','VOTACAO_FECHADA','VOTO_DUPLICADO','CODIGO_INVALIDO_OU_DESABILITADO','ID_REQUISICAO_REUTILIZADO','LIMITE_DE_TAXA_TEMPORARIO'];
+    const allowed = ['NAO_AUTORIZADO','PROJETO_NAO_ATRIBUIDO','VOTACAO_FECHADA','VOTO_DUPLICADO','CODIGO_INVALIDO_OU_DESABILITADO','ID_REQUISICAO_REUTILIZADO','LIMITE_DE_TAXA_TEMPORARIO'];
     return reply({ok:false,error:allowed.indexOf(message)>=0?message:'REQUISICAO_INVALIDA'});
   }
 }
@@ -247,4 +248,18 @@ function journey_(payload) {
     }
     return {items:ids.map(id=>({id,completed:done.has(id)})),next:ids.find(id=>!done.has(id))||null};
   } finally {lock.releaseLock();}
+}
+
+/** Administração: credencial independente, configurada exclusivamente nas Script Properties. */
+function adminOverview_(payload) {
+  const secret=PropertiesService.getScriptProperties().getProperty('AVALIA_ADMIN_SECRET');
+  if(!secret || secret.length<32 || typeof (payload && payload.codigo)!=='string' || hashToken_(payload.codigo)!==hashToken_(secret)) throw new Error('NAO_AUTORIZADO');
+  const ss=spreadsheet_();
+  const rows=(name,n)=>{const sh=ss.getSheetByName(name);return sh.getLastRow()>1?sh.getRange(2,1,sh.getLastRow()-1,n).getValues():[];};
+  const votes=rows('Avaliacoes',10).filter(r=>String(r[9])==='VALIDO');
+  const assigned=rows('Atribuicoes',2);
+  const completed=new Set(votes.map(r=>String(r[1])+':'+String(r[2])));
+  const minimum=Number(readConfig_().MIN_RANKING||MIN_RANKING);
+  const items=PROJECTS.map(p=>({id:p.id,titulo:p.titulo,modalidade:p.modalidade,total:votes.filter(r=>String(r[2])===p.id).length,pendentes:assigned.filter(r=>String(r[1])===p.id&&!completed.has(String(r[0])+':'+p.id)).length}));
+  return {minimum,items,total:votes.length,ativos:new Set(votes.map(r=>String(r[1]))).size,cobertura:items.filter(p=>p.total>=minimum).length};
 }
