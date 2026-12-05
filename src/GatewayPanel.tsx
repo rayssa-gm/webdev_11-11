@@ -208,6 +208,16 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
   </form>;
 }
 
+function configureReportDocument(d:Document,kind:'ranking'|'project'){
+  d.documentElement.lang='pt-BR';
+  const viewport=d.createElement('meta');viewport.name='viewport';viewport.content='width=device-width, initial-scale=1';d.head.append(viewport);
+  const style=d.createElement('style');
+  style.textContent=`@media screen{*{box-sizing:border-box}body{width:100%;margin:0 auto;padding:clamp(16px,4vw,32px);font:16px/1.5 system-ui,sans-serif}h1{font-size:clamp(22px,5vw,28px);line-height:1.2}h2{font-size:clamp(17px,4vw,22px);overflow-wrap:break-word}small{display:block;margin:16px 0;font-size:13px}button{display:block;width:100%;min-height:48px;background:#073f32;color:white;border:0;border-radius:12px;font:600 16px system-ui;padding:12px;margin:20px 0}button:focus-visible{outline:3px solid #0891b2;outline-offset:3px}}
+  @media screen and (max-width:600px){table,tbody{display:block;width:100%}thead{display:none}tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border:1px solid #b8c9c0;border-radius:12px;padding:12px;margin:12px 0}tr:has(th){display:none}td{display:block;width:auto!important;min-width:0;border:0;padding:4px;font-size:14px;overflow-wrap:break-word}td::before{content:attr(data-label);display:block;font-size:12px;font-weight:700;color:#465b50} ${kind==='ranking'?'td:nth-child(3){grid-column:1/-1;grid-row:1;font-weight:700}':'td:first-child{grid-column:1/-1;font-weight:700}'}}
+  @media print{@page{size:A4;margin:15mm}body{margin:0;padding:0;max-width:none}button{display:none!important}tr{break-inside:avoid}}`;
+  d.head.append(style);
+}
+
 function printRanking(data:Ranking,modality:string,visible:Item[]){
   const win=window.open('','_blank');
   if(!win){window.alert('Permita a abertura de uma nova janela para imprimir o relatório.');return;}
@@ -217,6 +227,7 @@ function printRanking(data:Ranking,modality:string,visible:Item[]){
   const style=d.createElement('style');
   style.textContent='@page{size:A4;margin:15mm}body{font:14px system-ui;color:#173b34;margin:24px auto;padding:0 16px;max-width:900px}h1{font-size:26px;margin-bottom:4px}h2{font-size:18px}header{border-bottom:3px solid #087a55;padding-bottom:12px}table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px}th,td{padding:8px 5px;border-bottom:1px solid #b8c9c0;text-align:left;overflow-wrap:break-word;vertical-align:top}th:nth-child(3){width:48%}th:nth-child(1){width:9%}th:nth-child(2){width:15%}thead{display:table-header-group}tr{break-inside:avoid}button{padding:12px;margin:16px 0}small{display:block;margin-top:16px}@media print{button{display:none}body{margin:0;padding:0;max-width:none}}';
   d.head.append(style);
+  configureReportDocument(d,'ranking');
   const add=(tag:string,value:string,parent:HTMLElement=d.body)=>{const el=d.createElement(tag);el.textContent=value;parent.append(el);return el;};
   const header=add('header','');add('h1','Universo IF Avalia',header);add('h2','Relatório de classificação · '+modality,header);
   add('p',data.items.length+' projetos · '+data.items.reduce((n,x)=>n+x.total,0)+' avaliações · '+data.items.filter(x=>x.posicao!==null).length+' classificados');
@@ -225,7 +236,7 @@ function printRanking(data:Ranking,modality:string,visible:Item[]){
   const head=d.createElement('thead');table.append(head);const hr=d.createElement('tr');head.append(hr);
   ['Posição','Código','Projeto','Avaliações','Média / 5'].forEach(v=>add('th',v,hr));
   const body=d.createElement('tbody');table.append(body);
-  visible.forEach(x=>{const tr=d.createElement('tr');body.append(tr);[x.posicao===null?'—':x.posicao+'º',x.id,x.titulo,String(x.total),x.media===null?'Aguardando':decimal.format(x.media)].forEach(v=>add('td',v,tr));});
+  visible.forEach(x=>{const tr=d.createElement('tr');body.append(tr);[x.posicao===null?'—':x.posicao+'º',x.id,x.titulo,String(x.total),x.media===null?'Aguardando':decimal.format(x.media)].forEach((v,i)=>{add('td',v,tr).dataset.label=['Posição','Código','Projeto','Avaliações','Média / 5'][i];});});
   add('small','Média aritmética simples dos quatro critérios. Empates por título e ID. Avaliação acadêmica de caráter educativo e indicativo.');
   const button=add('button','Imprimir / salvar como PDF');button.addEventListener('click',()=>win.print());
 }
@@ -239,6 +250,7 @@ function printProject(item:Item,items:Item[],modality:string){
   const style=d.createElement('style');
   style.textContent='body{font:16px system-ui;color:#103b32;max-width:800px;margin:40px auto;padding:24px}table{border-collapse:collapse;width:100%}th,td{padding:12px;border:1px solid #b8c9c0;text-align:left}h1{font-size:28px}small{color:#465b50}@media print{button{display:none}}';
   d.head.append(style);
+  configureReportDocument(d,'project');
   const add=(tag:string,value:string,parent:HTMLElement=d.body)=>{const el=d.createElement(tag);el.textContent=value;parent.append(el);return el;};
   add('h1','Universo IF Avalia — Relatório individual');
   add('h2',item.id+' · '+item.titulo);
@@ -246,7 +258,7 @@ function printProject(item:Item,items:Item[],modality:string){
   const eligible=items.filter(x=>x.posicao!==null&&x.criterios?.length===4);
   const leader=eligible.find(x=>x.posicao===1);
   const table=d.createElement('table');d.body.append(table);
-  const row=(values:string[],header=false)=>{const tr=d.createElement('tr');table.append(tr);values.forEach(v=>add(header?'th':'td',v,tr));};
+  const row=(values:string[],header=false)=>{const tr=d.createElement('tr');table.append(tr);values.forEach((v,i)=>{const cell=add(header?'th':'td',v,tr);if(!header)cell.dataset.label=['Critério','Projeto','Líder','Média da modalidade'][i];});};
   row(['Critério','Projeto','Líder','Média da modalidade'],true);
   CRITERIA.forEach((name,i)=>row([name,decimal.format(item.criterios![i]),leader?.criterios?decimal.format(leader.criterios[i]):'—',eligible.length?decimal.format(eligible.reduce((n,x)=>n+x.criterios![i],0)/eligible.length):'—']));
   add('p','Comparação baseada em '+eligible.length+' projetos classificados, com peso igual por projeto.');
