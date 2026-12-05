@@ -85,13 +85,13 @@ function RankingPanel({ base, modality }: { base: string; modality: string }) {
     {data.items.every(item => item.posicao === null) && <p className="note">A classificação será exibida quando os projetos atingirem a amostra mínima de {data.minimum} avaliações.</p>}
     <div className="rank-tools"><label>Buscar no ranking<input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Título ou código (ex.: NAC-001)"/></label><label className="rank-check"><input type="checkbox" checked={onlyRanked} onChange={e => setOnlyRanked(e.target.checked)}/> Apenas classificados</label><button type="button" className="button secondary" onClick={retry}>Atualizar resultados</button></div>
     <p role="status">{visible.length} de {data.items.length} projetos exibidos</p>
-    <button className="button secondary print-ranking" type="button" onClick={() => window.print()}>
+    <button className="button secondary print-ranking" type="button" onClick={() => printRanking(data,modality,visible)}>
       Imprimir relatório
     </button>
     {visible.length === 0 && <p role="status">Nenhum projeto corresponde à busca. <button className="button secondary" onClick={() => {setQuery(''); setOnlyRanked(false);}}>Limpar filtros</button></p>}
     <ul className="gateway-rank">
-      {visible.map(item => <li className={item.posicao !== null ? "ranking-rules ranked-item" : "ranking-rules"} key={item.id}>
-        <span className="project-id">{item.id}</span><b>{item.posicao !== null ? item.posicao + 'º · ' : ''}{item.titulo}</b>
+      {visible.map(item => <li className={item.posicao !== null ? "ranking-rules ranked-item"+(item.posicao<=3?" podium podium-"+item.posicao:"") : "ranking-rules"} key={item.id}>
+        {item.posicao!==null&&item.posicao<=3&&<span className="podium-label">{item.posicao}º lugar · Destaque da mostra</span>}<span className="project-id">{item.id}</span><b>{item.posicao !== null ? item.posicao + 'º · ' : ''}{item.titulo}</b>
         <p>{item.total} {item.total === 1 ? 'avaliação' : 'avaliações'} · {item.media === null
           ? 'Aguardando amostra mínima de ' + data.minimum : decimal.format(item.media) + ' / 5'}</p>
         <div className="rank-progress"><progress aria-label={'Avaliações para classificação de ' + item.id} max={data.minimum} value={Math.min(item.total, data.minimum)}/><small>{item.total >= data.minimum ? 'Amostra mínima atingida' : 'Faltam ' + (data.minimum - item.total) + ' avaliações'}</small></div><div className="rank-links"><a className="button secondary" href={'#/projetos/' + item.id}>Ver projeto</a><a className="button primary" href={'#/avaliar/' + item.id}>Avaliar</a></div>
@@ -186,12 +186,12 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
   if (error) return <Retry onClick={retry}/>;
   return <form className="gateway-form" onSubmit={submit}>
     <p className={open ? "status-open" : "note"} role="status">{data ? open ? 'Votação aberta' : 'Votação fechada' : 'Consultando situação…'}</p>
-    <h3>Minha Jornada</h3>
+    <h3>Minha Jornada</h3><p>Seu passaporte científico. Acesse os projetos atribuídos ao seu código.</p>
     <label>Código individual<input type="password" value={code} disabled={busy||!!journey} onChange={e=>setCode(e.target.value)} autoComplete="off" maxLength={200}/></label>
     {!journey && <label><input type="checkbox" checked={remember} onChange={e=>{setRemember(e.target.checked);if(!e.target.checked){try{sessionStorage.removeItem(storageKey);}catch{}}}}/> Lembrar código nesta aba (não use em dispositivo compartilhado)</label>}
     {!journey && <button type="button" className="button primary" disabled={busy||!open||code.trim().length<20} onClick={loadJourney}>Acessar minha jornada</button>}
     {journey && <button type="button" className="button secondary" onClick={async()=>{try{await navigator.clipboard.writeText(code);setMessage("Código copiado. Guarde-o em local privado.");}catch{setMessage("Não foi possível copiar o código.");}}}>Copiar meu código</button>}
-    {journey && <section className="journey-passport" aria-label="Passaporte digital"><p role="status">{journey.items.filter(x=>x.completed).length} de {journey.items.length} avaliações concluídas</p><progress aria-label="Progresso da jornada" max={journey.items.length||1} value={journey.items.filter(x=>x.completed).length}/><details className="journey-list"><summary>Ver todos os projetos atribuídos ({journey.items.length})</summary><ul className="journey-cards">{journey.items.map(x=>{const p=projects.find(p=>p.id===x.id);return <li key={x.id} className={x.completed?"journey-done":"journey-pending"}><div className="journey-meta"><strong>{x.id}</strong><span>{x.completed?"✓ Concluído":"Pendente"}</span></div><strong>{p?.titulo}</strong><small>{p?.data} · {p?.inicio}–{p?.fim} · {p?.local}</small> {!x.completed&&<button type="button" disabled={busy} onClick={()=>{setProject(x.id);setScores([0,0,0,0]);}}>Avaliar</button>}</li>;})}</ul></details>{journey.next&&<div className="journey-next"><small>Próximo projeto recomendado</small><h4>{journey.next} · {projects.find(p=>p.id===journey.next)?.titulo}</h4><p>{projects.find(p=>p.id===journey.next)?.local}</p></div>}{journey.next?<button type="button" disabled={busy} onClick={()=>{setProject(journey.next!);setScores([0,0,0,0]);}}>Próxima avaliação recomendada</button>:<p>Parabéns! Jornada concluída.</p>}</section>}
+    {journey && <section className="journey-passport" aria-label="Passaporte digital"><span className="passport-label">PASSAPORTE CIENTÍFICO</span><p role="status">{journey.items.filter(x=>x.completed).length} de {journey.items.length} avaliações concluídas</p><progress aria-label="Progresso da jornada" max={journey.items.length||1} value={journey.items.filter(x=>x.completed).length}/><details className="journey-list"><summary>Ver todos os projetos atribuídos ({journey.items.length})</summary><ul className="journey-cards">{journey.items.map(x=>{const p=projects.find(p=>p.id===x.id);return <li key={x.id} className={x.completed?"journey-done":"journey-pending"}><div className="journey-meta"><strong>{x.id}</strong><span>{x.completed?"✓ Concluído":"Pendente"}</span></div><strong>{p?.titulo}</strong><small>{p?.data} · {p?.inicio}–{p?.fim} · {p?.local}</small> {!x.completed&&<button type="button" disabled={busy} onClick={()=>{setProject(x.id);setScores([0,0,0,0]);}}>Avaliar</button>}</li>;})}</ul></details>{journey.next&&<div className="journey-next"><small>Próximo projeto recomendado</small><h4>{journey.next} · {projects.find(p=>p.id===journey.next)?.titulo}</h4><p>{projects.find(p=>p.id===journey.next)?.local}</p></div>}{journey.next?<button type="button" disabled={busy} onClick={()=>{setProject(journey.next!);setScores([0,0,0,0]);}}>Próxima avaliação recomendada</button>:<p>Parabéns! Jornada concluída.</p>}</section>}
     <fieldset disabled={busy || !open || !journey || !journey.next}>
       <label>Buscar projeto<input type="search" value={projectQuery} onChange={e => setProjectQuery(e.target.value)} placeholder="Digite o título ou código"/></label>
       <label>Projeto<select required value={project} onChange={e => {setProject(e.target.value);setScores([0,0,0,0]);}}>
@@ -204,8 +204,30 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
       {scores.every(n => n >= 1 && n <= 5) && <p className="score-preview">Média simples: <strong>{decimal.format(weightedScore(scores))} / 5</strong></p>}
       <button className="button primary" type="submit">{busy ? 'Enviando…' : 'Enviar avaliação'}</button>
     </fieldset>
-    <p role="status">{message}</p>{receipt && <div className="receipt-actions"><a className="button secondary" href="#/ranking">Consultar ranking</a><button type="button" className="button secondary" onClick={() => {setProject(journey?.next||''); setProjectQuery(''); setReceipt(''); setMessage('');}}>Avaliar outro projeto</button></div>}<button type="button" className="button secondary" disabled={busy} onClick={() => {try{sessionStorage.removeItem(storageKey);}catch{}setCode('');setJourney(null);setProject('');setScores([0,0,0,0]);setReceipt('');setMessage('');request.current=null;}}>Limpar código deste formulário</button>
+    <p className={receipt?"digital-receipt":""} role="status">{message}</p>{receipt && <div className="receipt-actions"><a className="button secondary" href="#/ranking">Consultar ranking</a><button type="button" className="button secondary" onClick={() => {setProject(journey?.next||''); setProjectQuery(''); setReceipt(''); setMessage('');}}>Avaliar outro projeto</button></div>}<button type="button" className="button secondary" disabled={busy} onClick={() => {try{sessionStorage.removeItem(storageKey);}catch{}setCode('');setJourney(null);setProject('');setScores([0,0,0,0]);setReceipt('');setMessage('');request.current=null;}}>Limpar código deste formulário</button>
   </form>;
+}
+
+function printRanking(data:Ranking,modality:string,visible:Item[]){
+  const win=window.open('','_blank');
+  if(!win){window.alert('Permita a abertura de uma nova janela para imprimir o relatório.');return;}
+  win.opener=null;
+  const d=win.document;
+  d.title='Universo IF Avalia — Ranking';
+  const style=d.createElement('style');
+  style.textContent='@page{size:A4;margin:15mm}body{font:14px system-ui;color:#173b34;margin:24px auto;padding:0 16px;max-width:900px}h1{font-size:26px;margin-bottom:4px}h2{font-size:18px}header{border-bottom:3px solid #087a55;padding-bottom:12px}table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px}th,td{padding:8px 5px;border-bottom:1px solid #b8c9c0;text-align:left;overflow-wrap:break-word;vertical-align:top}th:nth-child(3){width:48%}th:nth-child(1){width:9%}th:nth-child(2){width:15%}thead{display:table-header-group}tr{break-inside:avoid}button{padding:12px;margin:16px 0}small{display:block;margin-top:16px}@media print{button{display:none}body{margin:0;padding:0;max-width:none}}';
+  d.head.append(style);
+  const add=(tag:string,value:string,parent:HTMLElement=d.body)=>{const el=d.createElement(tag);el.textContent=value;parent.append(el);return el;};
+  const header=add('header','');add('h1','Universo IF Avalia',header);add('h2','Relatório de classificação · '+modality,header);
+  add('p',data.items.length+' projetos · '+data.items.reduce((n,x)=>n+x.total,0)+' avaliações · '+data.items.filter(x=>x.posicao!==null).length+' classificados');
+  add('p','Exibidos: '+visible.length+' de '+data.items.length+' projetos. Amostra mínima: '+data.minimum+' avaliações válidas.');
+  const table=d.createElement('table');d.body.append(table);
+  const head=d.createElement('thead');table.append(head);const hr=d.createElement('tr');head.append(hr);
+  ['Posição','Código','Projeto','Avaliações','Média / 5'].forEach(v=>add('th',v,hr));
+  const body=d.createElement('tbody');table.append(body);
+  visible.forEach(x=>{const tr=d.createElement('tr');body.append(tr);[x.posicao===null?'—':x.posicao+'º',x.id,x.titulo,String(x.total),x.media===null?'Aguardando':decimal.format(x.media)].forEach(v=>add('td',v,tr));});
+  add('small','Média aritmética simples dos quatro critérios. Empates por título e ID. Avaliação acadêmica de caráter educativo e indicativo.');
+  const button=add('button','Imprimir / salvar como PDF');button.addEventListener('click',()=>win.print());
 }
 
 function printProject(item:Item,items:Item[],modality:string){
@@ -245,9 +267,9 @@ function Radar({item,items}:{item:Item;items:Item[]}) {
   const best=own.map((n,i)=>n-mean[i]).reduce((a,b,i,arr)=>b>arr[a]?i:a,0);
   const gap=own.map((n,i)=>(leader?.criterios?.[i]??n)-n);
   const improvement=gap.reduce((a,b,i,arr)=>b>arr[a]?i:a,0);
-  return <section aria-label="Diagnóstico comparativo">
+  return <section className="radar-panel" aria-label="Diagnóstico comparativo">
     <h4 className="radar-heading">Radar de desempenho</h4>
-    <svg viewBox="0 0 300 300" width="100%" style={{maxWidth:360}} role="img" aria-label="Radar de quatro critérios; valores detalhados na tabela abaixo">
+    <svg viewBox="0 0 300 300" width="100%" style={{maxWidth:360}} role="img" aria-label="Radar de quatro critérios; valores detalhados nos cartões abaixo">
       {[1,2,3,4,5].map(n=><polygon key={n} points={polygon([n,n,n,n])} fill="none" stroke="currentColor" opacity=".25"/>)}
       <path d="M150 50V250 M50 150H250" stroke="currentColor" opacity=".3"/>
       {meanOn&&<polygon points={polygon(mean)} fill="#7188b5" fillOpacity=".12" stroke="#7188b5" strokeDasharray="5 3" strokeWidth="2"/>}
@@ -349,15 +371,15 @@ function DemoJourney({projects,onActive}:{projects:Project[];onActive:(active:bo
     {id:'DEMO-B',titulo:'Projeto fictício B',total:5,media:3.75,posicao:2,criterios:[4,4,3,4]}
   ];
   return <section className="journey-passport demo-passport" aria-label="Demonstração interativa">
-    <h3>Experimente sem código oficial</h3>
+    <span className="demo-label">LABORATÓRIO INTERATIVO · SIMULAÇÃO</span><h3>Experimente sem código oficial</h3>
     <p>Ambiente de demonstração: notas, recibos e resultados simulados não alteram a avaliação oficial.</p>
     {!active?<button type="button" className="button primary" onClick={start}>Iniciar demonstração</button>:<>
       <p className="demo-code"><strong>Código automático de demonstração:</strong> <code title={code}>{code.length>18?code.slice(0,13)+'…'+code.slice(-4):code}</code></p><button type="button" className="button secondary" onClick={()=>{if(!navigator.clipboard){setReceipt("Código completo: "+code+"");return;}void navigator.clipboard.writeText(code).then(()=>setReceipt("Código demonstrativo copiado.")).catch(()=>setReceipt("Não foi possível copiar."));}}>Copiar código demonstrativo</button>
       <p role="status">{Object.keys(done).length} de {assigned.length} avaliações simuladas</p>
       <progress aria-label="Progresso da demonstração" max={assigned.length||1} value={Object.keys(done).length}/>
       <details className="journey-list"><summary>Ver todos os projetos da jornada ({assigned.length})</summary><ul className="journey-cards">{assigned.map(p=><li key={p.id} className={done[p.id]?'journey-done':'journey-pending'}><div className="journey-meta"><strong>{p.id}</strong><span>{done[p.id]?'Concluído':p.id===next?.id?'Próximo':'Pendente'}</span></div><strong>{p.titulo}</strong></li>)}</ul></details>
-      {next?<><div className="journey-next"><small>Próximo projeto recomendado</small><h4>{next.id} · {next.titulo}</h4><p>{next.local}</p></div>{CRITERIA.map((label,i)=><fieldset className="score-group" key={label}><legend>{label} · 25%</legend><div className="score-options">{[1,2,3,4,5].map(n=><label key={n} className={scores[i]===n?'score-selected':''}><input type="radio" name={'demo-'+i} checked={scores[i]===n} onChange={()=>setScores(old=>old.map((v,j)=>i===j?n:v))}/><span>{n}</span></label>)}</div></fieldset>)}<button type="button" className="button primary" disabled={scores.some(n=>!n)} onClick={()=>{setDone(old=>({...old,[next.id]:scores}));setReceipt('Recibo simulado: '+demoId()+' · Média '+decimal.format(weightedScore(scores)));setScores([0,0,0,0]);}}>Simular avaliação</button></>:<p>Jornada de demonstração concluída!</p>}
-      <p role="status">{receipt}</p>
+      {next?<><div className="journey-next"><small>Próximo projeto recomendado</small><h4>{next.id} · {next.titulo}</h4><p>{next.local}</p></div>{CRITERIA.map((label,i)=><fieldset className="score-group" key={label}><legend>{label} · 25%</legend><div className="score-options">{[1,2,3,4,5].map(n=><label key={n} className={scores[i]===n?'score-selected':''}><input type="radio" name={'demo-'+i} checked={scores[i]===n} onChange={()=>setScores(old=>old.map((v,j)=>i===j?n:v))}/><span>{n}</span></label>)}</div></fieldset>)}{scores.every(n=>n>=1&&n<=5)&&<p className="score-preview" role="status">Média simulada: <strong>{decimal.format(weightedScore(scores))} / 5</strong></p>}<button type="button" className="button primary" disabled={scores.some(n=>!n)} onClick={()=>{setDone(old=>({...old,[next.id]:scores}));setReceipt('Recibo simulado: '+demoId()+' · Média '+decimal.format(weightedScore(scores)));setScores([0,0,0,0]);}}>Simular avaliação</button></>:<p>Jornada de demonstração concluída!</p>}
+      <p className={receipt?"digital-receipt":""} role="status">{receipt}</p>
       <details><summary>Explorar radar comparativo (dados fictícios)</summary><Radar item={examples[1]} items={examples}/></details>
       <details className="admin-intelligence"><summary>Conhecer a central administrativa (simulação)</summary><p>Indicadores exclusivamente desta demonstração. Nenhum dado oficial é consultado.</p><div className="rank-summary"><div><strong>{Object.keys(done).length}</strong><span>Avaliações simuladas</span></div><div><strong>{assigned.length-Object.keys(done).length}</strong><span>Pendentes</span></div><div><strong>1</strong><span>Avaliador simulado</span></div></div><table><thead><tr><th>Projeto</th><th>Estado</th><th>Média simulada</th></tr></thead><tbody>{assigned.map(p=><tr key={p.id}><th scope="row">{p.id}</th><td>{done[p.id]?"Concluído":"Pendente"}</td><td>{done[p.id]?decimal.format(weightedScore(done[p.id])):"—"}</td></tr>)}</tbody></table></details>
       <button type="button" className="button secondary" onClick={()=>{setActive(false);setCode('');setDone({});setReceipt('');}}>Encerrar demonstração</button>
