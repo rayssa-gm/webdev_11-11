@@ -85,7 +85,7 @@ function RankingPanel({ base, modality }: { base: string; modality: string }) {
     {data.items.every(item => item.posicao === null) && <p className="note">A classificação será exibida quando os projetos atingirem a amostra mínima de {data.minimum} avaliações.</p>}
     <div className="rank-tools"><label>Buscar no ranking<input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Título ou código (ex.: NAC-001)"/></label><label className="rank-check"><input type="checkbox" checked={onlyRanked} onChange={e => setOnlyRanked(e.target.checked)}/> Apenas classificados</label><button type="button" className="button secondary" onClick={retry}>Atualizar resultados</button></div>
     <p role="status">{visible.length} de {data.items.length} projetos exibidos</p>
-    <button className="button secondary print-ranking" type="button" onClick={() => window.print()}>
+    <button className="button secondary print-ranking" type="button" onClick={() => printRanking(data,modality,visible)}>
       Imprimir relatório
     </button>
     {visible.length === 0 && <p role="status">Nenhum projeto corresponde à busca. <button className="button secondary" onClick={() => {setQuery(''); setOnlyRanked(false);}}>Limpar filtros</button></p>}
@@ -206,6 +206,28 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
     </fieldset>
     <p className={receipt?"digital-receipt":""} role="status">{message}</p>{receipt && <div className="receipt-actions"><a className="button secondary" href="#/ranking">Consultar ranking</a><button type="button" className="button secondary" onClick={() => {setProject(journey?.next||''); setProjectQuery(''); setReceipt(''); setMessage('');}}>Avaliar outro projeto</button></div>}<button type="button" className="button secondary" disabled={busy} onClick={() => {try{sessionStorage.removeItem(storageKey);}catch{}setCode('');setJourney(null);setProject('');setScores([0,0,0,0]);setReceipt('');setMessage('');request.current=null;}}>Limpar código deste formulário</button>
   </form>;
+}
+
+function printRanking(data:Ranking,modality:string,visible:Item[]){
+  const win=window.open('','_blank');
+  if(!win){window.alert('Permita a abertura de uma nova janela para imprimir o relatório.');return;}
+  win.opener=null;
+  const d=win.document;
+  d.title='Universo IF Avalia — Ranking';
+  const style=d.createElement('style');
+  style.textContent='@page{size:A4;margin:15mm}body{font:14px system-ui;color:#173b34;margin:24px auto;padding:0 16px;max-width:900px}h1{font-size:26px;margin-bottom:4px}h2{font-size:18px}header{border-bottom:3px solid #087a55;padding-bottom:12px}table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px}th,td{padding:8px 5px;border-bottom:1px solid #b8c9c0;text-align:left;overflow-wrap:break-word;vertical-align:top}th:nth-child(3){width:48%}th:nth-child(1){width:9%}th:nth-child(2){width:15%}thead{display:table-header-group}tr{break-inside:avoid}button{padding:12px;margin:16px 0}small{display:block;margin-top:16px}@media print{button{display:none}body{margin:0;padding:0;max-width:none}}';
+  d.head.append(style);
+  const add=(tag:string,value:string,parent:HTMLElement=d.body)=>{const el=d.createElement(tag);el.textContent=value;parent.append(el);return el;};
+  const header=add('header','');add('h1','Universo IF Avalia',header);add('h2','Relatório de classificação · '+modality,header);
+  add('p',data.items.length+' projetos · '+data.items.reduce((n,x)=>n+x.total,0)+' avaliações · '+data.items.filter(x=>x.posicao!==null).length+' classificados');
+  add('p','Exibidos: '+visible.length+' de '+data.items.length+' projetos. Amostra mínima: '+data.minimum+' avaliações válidas.');
+  const table=d.createElement('table');d.body.append(table);
+  const head=d.createElement('thead');table.append(head);const hr=d.createElement('tr');head.append(hr);
+  ['Posição','Código','Projeto','Avaliações','Média / 5'].forEach(v=>add('th',v,hr));
+  const body=d.createElement('tbody');table.append(body);
+  visible.forEach(x=>{const tr=d.createElement('tr');body.append(tr);[x.posicao===null?'—':x.posicao+'º',x.id,x.titulo,String(x.total),x.media===null?'Aguardando':decimal.format(x.media)].forEach(v=>add('td',v,tr));});
+  add('small','Média aritmética simples dos quatro critérios. Empates por título e ID. Avaliação acadêmica de caráter educativo e indicativo.');
+  const button=add('button','Imprimir / salvar como PDF');button.addEventListener('click',()=>win.print());
 }
 
 function printProject(item:Item,items:Item[],modality:string){
