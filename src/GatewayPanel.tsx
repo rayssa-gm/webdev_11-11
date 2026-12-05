@@ -43,7 +43,7 @@ export function GatewayPanel({ url, projectId, modality, projects }: {
   const base = url.replace(/\/$/, '');
   return <><button type="button" className="button secondary" aria-pressed={contrast} onClick={()=>setContrast(v=>!v)}>Alto contraste</button>{modality
     ? <RankingPanel base={base} modality={modality}/>
-    : <><VoteForm base={base} projectId={projectId} projects={projects}/><details><summary>Área da organização</summary><AdminPanel base={base}/></details></>}</>;
+    : <><DemoJourney projects={projects}/><VoteForm base={base} projectId={projectId} projects={projects}/><details><summary>Área da organização</summary><AdminPanel base={base}/></details></>}</>;
 }
 
 function useGatewayData<T>(url: string) {
@@ -308,5 +308,37 @@ function AdminPanel({base}:{base:string}){
     <button type="button" disabled={busy||secret.length<32||evaluator.length<20||!previous||!nextProject||previous===nextProject} onClick={()=>manage('substituir')}>Substituir atribuição pendente</button></details>
     <button type="button" onClick={download}>Exportar cobertura (CSV)</button><button type="button" onClick={()=>{setData(null);setSecret('');setEvaluator('');}}>Encerrar consulta</button>
     <div style={{overflowX:'auto'}}><table><thead><tr><th>Projeto</th><th>Avaliações</th><th>Pendentes</th><th>Cobertura</th></tr></thead><tbody>{data.items.map(p=><tr key={p.id}><th scope="row">{p.id} · {p.titulo}</th><td>{p.total}</td><td>{p.pendentes}</td><td><progress aria-label={'Cobertura '+p.id} max={data.minimum} value={Math.min(p.total,data.minimum)}/></td></tr>)}</tbody></table></div></>}
+  </section>;
+}
+
+/** Demonstração exclusivamente local: nunca chama o gateway ou grava na planilha. */
+function DemoJourney({projects}:{projects:Project[]}) {
+  const [active,setActive]=useState(false);
+  const [code,setCode]=useState('');
+  const [done,setDone]=useState<Record<string,number[]>>({});
+  const [scores,setScores]=useState([0,0,0,0]);
+  const [receipt,setReceipt]=useState('');
+  const assigned=projects.slice(0,5);
+  const next=assigned.find(p=>!done[p.id]);
+  function start(){
+    setCode('DEMO-'+crypto.randomUUID());setDone({});setScores([0,0,0,0]);setReceipt('');setActive(true);
+  }
+  const examples:Item[]= [
+    {id:'DEMO-A',titulo:'Projeto fictício A',total:5,media:4.5,posicao:1,criterios:[5,4,5,4]},
+    {id:'DEMO-B',titulo:'Projeto fictício B',total:5,media:3.75,posicao:2,criterios:[4,4,3,4]}
+  ];
+  return <section className="journey-passport" aria-label="Demonstração interativa">
+    <h3>Experimente sem código oficial</h3>
+    <p>Ambiente de demonstração: notas, recibos e resultados simulados não alteram a avaliação oficial.</p>
+    {!active?<button type="button" className="button primary" onClick={start}>Iniciar demonstração</button>:<>
+      <p><strong>Código automático de demonstração:</strong> {code}</p>
+      <p role="status">{Object.keys(done).length} de {assigned.length} avaliações simuladas</p>
+      <progress aria-label="Progresso da demonstração" max={assigned.length||1} value={Object.keys(done).length}/>
+      <ul className="journey-cards">{assigned.map(p=><li key={p.id}><strong>{p.id} · {p.titulo}</strong><p>{done[p.id]?'Concluído (simulação)':'Pendente'}</p></li>)}</ul>
+      {next?<><h4>Próximo projeto: {next.id}</h4>{CRITERIA.map((label,i)=><fieldset className="score-group" key={label}><legend>{label} · 25%</legend><div className="score-options">{[1,2,3,4,5].map(n=><label key={n} className={scores[i]===n?'score-selected':''}><input type="radio" name={'demo-'+i} checked={scores[i]===n} onChange={()=>setScores(old=>old.map((v,j)=>i===j?n:v))}/><span>{n}</span></label>)}</div></fieldset>)}<button type="button" className="button primary" disabled={scores.some(n=>!n)} onClick={()=>{setDone(old=>({...old,[next.id]:scores}));setReceipt('Recibo simulado: '+crypto.randomUUID()+' · Média '+decimal.format(weightedScore(scores)));setScores([0,0,0,0]);}}>Simular avaliação</button></>:<p>Jornada de demonstração concluída!</p>}
+      <p role="status">{receipt}</p>
+      <details><summary>Explorar radar comparativo (dados fictícios)</summary><Radar item={examples[1]} items={examples}/></details>
+      <button type="button" className="button secondary" onClick={()=>{setActive(false);setCode('');setDone({});setReceipt('');}}>Encerrar demonstração</button>
+    </>}
   </section>;
 }
