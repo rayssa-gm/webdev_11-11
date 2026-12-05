@@ -15,6 +15,7 @@ type Failure = { ok: false; error: string };
 type Reply<T> = { ok: true; data: T } | Failure;
 
 const messages: Record<string, string> = {
+  PROJETO_NAO_ATRIBUIDO: 'Este projeto não pertence à sua jornada.',
   VOTACAO_FECHADA: 'Votação fechada.',
   VOTO_DUPLICADO: 'Este projeto já foi avaliado com esse código.',
   CODIGO_INVALIDO_OU_DESABILITADO: 'Código inválido ou desabilitado.',
@@ -92,18 +93,21 @@ function RankingPanel({ base, modality }: { base: string; modality: string }) {
           ? 'Aguardando amostra mínima de ' + data.minimum : decimal.format(item.media) + ' / 5'}</p>
         <div className="rank-progress"><progress aria-label={'Avaliações para classificação de ' + item.id} max={data.minimum} value={Math.min(item.total, data.minimum)}/><small>{item.total >= data.minimum ? 'Amostra mínima atingida' : 'Faltam ' + (data.minimum - item.total) + ' avaliações'}</small></div><div className="rank-links"><a className="button secondary" href={'#/projetos/' + item.id}>Ver projeto</a><a className="button primary" href={'#/avaliar/' + item.id}>Avaliar</a></div>
         {item.criterios && <details><summary>Médias por critério</summary>
-          <ul>{CRITERIA.map((label, i) => <li key={label}>{label} · {decimal.format(item.criterios![i])}</li>)}</ul>
+          <Radar item={item} items={data.items}/>
         </details>}
       </li>)}
     </ul>
   </>;
 }
 
+type Journey = { items: {id:string; completed:boolean}[]; next:string|null };
+
 function VoteForm({ base, projectId, projects }: { base: string; projectId?: string; projects: Project[] }) {
   const { data, error, retry } = useGatewayData<{ status: string }>(base + '/bootstrap');
   const [closed, setClosed] = useState(false);
   const [project, setProject] = useState(projectId || '');
   const [code, setCode] = useState('');
+  const [journey, setJourney] = useState<Journey|null>(null);
   const [projectQuery, setProjectQuery] = useState('');
   const [receipt, setReceipt] = useState('');
   const [scores, setScores] = useState([0, 0, 0, 0]);
@@ -113,11 +117,23 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
   const request = useRef<{ fingerprint: string; id: string } | null>(null);
   const open = data?.status === 'ABERTA' && !closed;
 
+  async function loadJourney() {
+    if(inFlight.current || !open) return;
+    inFlight.current=true; setBusy(true); setMessage('');
+    try {
+      const reply=await api<Journey>(base+'/journey',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({codigo:code.trim()})});
+      if(!reply.ok){setMessage(messages[reply.error]||'Não foi possível recuperar sua jornada.');return;}
+      setJourney(reply.data);
+      setProject(reply.data.items.some(x=>x.id===projectId&&!x.completed)?projectId!:reply.data.next||'');
+      setScores([0,0,0,0]);
+    } catch {setMessage('Não foi possível recuperar sua jornada. Tente novamente.');}
+    finally {inFlight.current=false;setBusy(false);}
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (inFlight.current || !open) return;
     const token = code.trim();
-    if (!projects.some(item => item.id === project) || token.length < 20 || token.length > 200) {
+    if (!journey?.items.some(item=>item.id===project&&!item.completed) || !projects.some(item => item.id === project) || token.length < 20 || token.length > 200) {
       setMessage('Selecione um projeto e informe um código de avaliação válido.');
       return;
     }
@@ -147,6 +163,7 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
       }
       setMessage('Avaliação registrada. Recibo: ' + reply.data.receipt + ' · Nota: ' + decimal.format(reply.data.score));
       setReceipt(reply.data.receipt);
+      setJourney(old=>{if(!old)return old;const items=old.items.map(x=>x.id===project?{...x,completed:true}:x);return {items,next:items.find(x=>!x.completed)?.id||null};});
       setScores([0, 0, 0, 0]);
       request.current = null;
     } catch {
@@ -160,20 +177,54 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
   if (error) return <Retry onClick={retry}/>;
   return <form className="gateway-form" onSubmit={submit}>
     <p className={open ? "status-open" : "note"} role="status">{data ? open ? 'Votação aberta' : 'Votação fechada' : 'Consultando situação…'}</p>
-    <p>Selecione um projeto, informe seu código de participação e atribua uma nota a cada critério.</p><fieldset disabled={busy || !open}>
+    <h3>Minha Jornada</h3>
+    <label>Código individual<input type="password" value={code} disabled={busy||!!journey} onChange={e=>setCode(e.target.value)} autoComplete="off" maxLength={200}/></label>
+    {!journey && <button type="button" className="button primary" disabled={busy||!open||code.trim().length<20} onClick={loadJourney}>Acessar minha jornada</button>}
+    {journey && <section aria-label="Passaporte digital"><p role="status">{journey.items.filter(x=>x.completed).length} de {journey.items.length} avaliações concluídas</p><progress aria-label="Progresso da jornada" max={journey.items.length||1} value={journey.items.filter(x=>x.completed).length}/><ul>{journey.items.map(x=>{const p=projects.find(p=>p.id===x.id);return <li key={x.id}>{x.id} · {p?.titulo} · {x.completed?'Concluído':'Pendente'} {!x.completed&&<button type="button" disabled={busy} onClick={()=>{setProject(x.id);setScores([0,0,0,0]);}}>Avaliar</button>}</li>;})}</ul>{journey.next?<button type="button" disabled={busy} onClick={()=>{setProject(journey.next!);setScores([0,0,0,0]);}}>Próxima avaliação recomendada</button>:<p>Parabéns! Jornada concluída.</p>}</section>}
+    <fieldset disabled={busy || !open || !journey || !journey.next}>
       <label>Buscar projeto<input type="search" value={projectQuery} onChange={e => setProjectQuery(e.target.value)} placeholder="Digite o título ou código"/></label>
       <label>Projeto<select required value={project} onChange={e => setProject(e.target.value)}>
         <option value="">Selecione</option>
-        {projects.filter(item => item.id === project || normalize(item.id + ' ' + item.titulo).includes(normalize(projectQuery))).map(item => <option key={item.id} value={item.id}>{item.id} · {item.titulo}</option>)}
+        {projects.filter(item => journey?.items.some(x=>x.id===item.id&&!x.completed) && (item.id === project || normalize(item.id + ' ' + item.titulo).includes(normalize(projectQuery)))).map(item => <option key={item.id} value={item.id}>{item.id} · {item.titulo}</option>)}
       </select></label>
-      <label>Código de avaliação<input required minLength={20} maxLength={200} value={code}
-        onChange={e => setCode(e.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false}/></label>
-      <p className="note">Use o código individual entregue pela organização. Ele pode ser reutilizado em projetos diferentes.</p>
+      <p className="note">Somente projetos atribuídos ao seu código podem ser avaliados.</p>
       <p role="status">{scores.filter(Boolean).length} de 4 critérios preenchidos</p>
       {CRITERIA.map((label, i) => <fieldset className="score-group" key={label}><legend>{label} · {Math.round(WEIGHTS[i]*100)}%</legend><div className="score-options">{[1,2,3,4,5].map(value => <label key={value} className={scores[i] === value ? 'score-selected' : ''}><input type="radio" name={'score-'+i} required checked={scores[i] === value} onChange={() => setScores(old => old.map((score,j) => i === j ? value : score))}/><span>{value}</span></label>)}</div><small>1 — menor nota · 5 — maior nota</small></fieldset>)}
       {scores.every(n => n >= 1 && n <= 5) && <p className="score-preview">Média simples: <strong>{decimal.format(weightedScore(scores))} / 5</strong></p>}
       <button className="button primary" type="submit">{busy ? 'Enviando…' : 'Enviar avaliação'}</button>
     </fieldset>
-    <p role="status">{message}</p>{receipt && <div className="receipt-actions"><a className="button secondary" href="#/ranking">Consultar ranking</a><button type="button" className="button secondary" onClick={() => {setProject(''); setProjectQuery(''); setReceipt(''); setMessage('');}}>Avaliar outro projeto</button></div>}<button type="button" className="button secondary" disabled={busy} onClick={() => setCode('')}>Limpar código deste formulário</button>
+    <p role="status">{message}</p>{receipt && <div className="receipt-actions"><a className="button secondary" href="#/ranking">Consultar ranking</a><button type="button" className="button secondary" onClick={() => {setProject(journey?.next||''); setProjectQuery(''); setReceipt(''); setMessage('');}}>Avaliar outro projeto</button></div>}<button type="button" className="button secondary" disabled={busy} onClick={() => {setCode('');setJourney(null);setProject('');setScores([0,0,0,0]);setReceipt('');setMessage('');request.current=null;}}>Limpar código deste formulário</button>
   </form>;
+}
+
+function Radar({item,items}:{item:Item;items:Item[]}) {
+  const [leaderOn,setLeaderOn]=useState(true);
+  const [meanOn,setMeanOn]=useState(true);
+  const eligible=items.filter(x=>x.posicao!==null&&x.criterios?.length===4);
+  const leader=eligible.find(x=>x.posicao===1);
+  const own=item.criterios!;
+  const mean=own.map((_,i)=>eligible.reduce((sum,x)=>sum+x.criterios![i],0)/Math.max(1,eligible.length));
+  const point=(i:number,n:number)=>[150+Math.sin(i*Math.PI/2)*n*20,150-Math.cos(i*Math.PI/2)*n*20].join(',');
+  const polygon=(v:number[])=>v.map((n,i)=>point(i,n)).join(' ');
+  const best=own.map((n,i)=>n-mean[i]).reduce((a,b,i,arr)=>b>arr[a]?i:a,0);
+  const gap=own.map((n,i)=>(leader?.criterios?.[i]??n)-n);
+  const improvement=gap.reduce((a,b,i,arr)=>b>arr[a]?i:a,0);
+  return <section aria-label="Diagnóstico comparativo">
+    <h4>Radar de desempenho</h4>
+    <svg viewBox="0 0 300 300" width="100%" style={{maxWidth:360}} role="img" aria-label="Radar de quatro critérios; valores detalhados na tabela abaixo">
+      {[1,2,3,4,5].map(n=><polygon key={n} points={polygon([n,n,n,n])} fill="none" stroke="currentColor" opacity=".25"/>)}
+      <path d="M150 50V250 M50 150H250" stroke="currentColor" opacity=".3"/>
+      {meanOn&&<polygon points={polygon(mean)} fill="#7188b5" fillOpacity=".12" stroke="#7188b5" strokeDasharray="5 3" strokeWidth="2"/>}
+      {leaderOn&&leader?.criterios&&<polygon points={polygon(leader.criterios)} fill="#b8860b" fillOpacity=".12" stroke="#b8860b" strokeWidth="2"/>}
+      <polygon points={polygon(own)} fill="#16865c" fillOpacity=".2" stroke="#16865c" strokeWidth="3"/>
+      {['1','2','3','4'].map((x,i)=><text key={x} x={150+Math.sin(i*Math.PI/2)*120} y={154-Math.cos(i*Math.PI/2)*120} textAnchor="middle" fill="currentColor">{x}</text>)}
+    </svg>
+    <p>Verde: projeto · Dourado: líder · Azul tracejado: média</p>
+    <label><input type="checkbox" checked={leaderOn} onChange={e=>setLeaderOn(e.target.checked)}/> Primeiro colocado</label>
+    <label><input type="checkbox" checked={meanOn} onChange={e=>setMeanOn(e.target.checked)}/> Média da modalidade</label>
+    <p>Média dos {eligible.length} projetos classificados, com peso igual por projeto.</p>
+    <table><thead><tr><th>Critério</th><th>Projeto</th><th>Líder</th><th>Média</th></tr></thead><tbody>{CRITERIA.map((label,i)=><tr key={label}><th scope="row">{i+1}. {label}</th><td>{decimal.format(own[i])}</td><td>{leader?.criterios?decimal.format(leader.criterios[i]):'—'}</td><td>{decimal.format(mean[i])}</td></tr>)}</tbody></table>
+    {eligible.length>1&&<><p>Maior diferença favorável em relação à média: {CRITERIA[best]} ({decimal.format(own[best]-mean[best])}).</p>{gap[improvement]>0&&<p>Maior oportunidade em relação ao líder: {CRITERIA[improvement]} ({decimal.format(gap[improvement])} ponto(s)).</p>}</>}
+    {eligible.length<=1&&<p>A comparação ficará mais informativa quando outros projetos atingirem a amostra mínima.</p>}
+  </section>;
 }
