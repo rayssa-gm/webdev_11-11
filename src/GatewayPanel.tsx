@@ -237,6 +237,19 @@ function AdminPanel({base}:{base:string}){
   const [data,setData]=useState<AdminData|null>(null);
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState('');
+  const [evaluator,setEvaluator]=useState('');
+  const [previous,setPrevious]=useState('');
+  const [nextProject,setNextProject]=useState('');
+  const [quota,setQuota]=useState('5');
+  async function manage(operation:'configurar'|'substituir'){
+    setBusy(true);setMessage('');
+    try{
+      const result=await api<AdminData>(base+'/admin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({codigo:secret,operacao:operation,avaliador:evaluator,anterior:previous,novo:nextProject,quantidade:Number(quota)})});
+      if(!result.ok){setMessage('Alteração recusada. Confira a credencial e os dados.');return;}
+      setData(result.data);setMessage('Alteração registrada.');
+    }catch{setMessage('Não foi possível confirmar a alteração. Consulte novamente antes de repetir.');}
+    finally{setBusy(false);setSecret('');setEvaluator('');}
+  }
   async function load(){
     setBusy(true);setData(null);setMessage('');
     try{
@@ -259,7 +272,15 @@ function AdminPanel({base}:{base:string}){
     <p role="status">{message}</p>
     {data&&<><div className="rank-summary"><div><strong>{data.total}</strong><span>Avaliações válidas</span></div><div><strong>{data.ativos}</strong><span>Avaliadores ativos</span></div><div><strong>{data.cobertura}/{data.items.length}</strong><span>Projetos com amostra mínima</span></div></div>
     <p>{data.items.reduce((n,p)=>n+p.pendentes,0)} atribuições pendentes</p>
-    <button type="button" onClick={download}>Exportar cobertura (CSV)</button><button type="button" onClick={()=>{setData(null);setSecret('');}}>Encerrar consulta</button>
+    <details><summary>Gerenciar atribuições</summary>
+    <label>Credencial administrativa<input type="password" autoComplete="off" value={secret} onChange={e=>setSecret(e.target.value)}/></label>
+    <label>Projetos por novo avaliador<input type="number" min="1" max={data.items.length} value={quota} onChange={e=>setQuota(e.target.value)}/></label>
+    <button type="button" disabled={busy||secret.length<32||!Number.isInteger(Number(quota))||Number(quota)<1||Number(quota)>data.items.length} onClick={()=>manage('configurar')}>Salvar quantidade</button>
+    <label>Código do avaliador<input type="password" autoComplete="off" value={evaluator} onChange={e=>setEvaluator(e.target.value)}/></label>
+    <label>Projeto pendente a substituir<select value={previous} onChange={e=>setPrevious(e.target.value)}><option value="">Selecione</option>{data.items.map(p=><option key={p.id} value={p.id}>{p.id} · {p.titulo}</option>)}</select></label>
+    <label>Novo projeto<select value={nextProject} onChange={e=>setNextProject(e.target.value)}><option value="">Selecione</option>{data.items.filter(p=>p.id!==previous).map(p=><option key={p.id} value={p.id}>{p.id} · {p.titulo}</option>)}</select></label>
+    <button type="button" disabled={busy||secret.length<32||evaluator.length<20||!previous||!nextProject||previous===nextProject} onClick={()=>manage('substituir')}>Substituir atribuição pendente</button></details>
+    <button type="button" onClick={download}>Exportar cobertura (CSV)</button><button type="button" onClick={()=>{setData(null);setSecret('');setEvaluator('');}}>Encerrar consulta</button>
     <div style={{overflowX:'auto'}}><table><thead><tr><th>Projeto</th><th>Avaliações</th><th>Pendentes</th><th>Cobertura</th></tr></thead><tbody>{data.items.map(p=><tr key={p.id}><th scope="row">{p.id} · {p.titulo}</th><td>{p.total}</td><td>{p.pendentes}</td><td><progress aria-label={'Cobertura '+p.id} max={data.minimum} value={Math.min(p.total,data.minimum)}/></td></tr>)}</tbody></table></div></>}
   </section>;
 }
