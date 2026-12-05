@@ -210,9 +210,8 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
 
 function configureReportDocument(d:Document,kind:'ranking'|'project'){
   d.documentElement.lang='pt-BR';
-  const viewport=d.createElement('meta');viewport.name='viewport';viewport.content='width=device-width, initial-scale=1';d.head.append(viewport);
   const style=d.createElement('style');
-  style.textContent=`@media screen{*{box-sizing:border-box}body{width:100%;margin:0 auto;padding:clamp(16px,4vw,32px);font:16px/1.5 system-ui,sans-serif}h1{font-size:clamp(22px,5vw,28px);line-height:1.2}h2{font-size:clamp(17px,4vw,22px);overflow-wrap:break-word}small{display:block;margin:16px 0;font-size:13px}button{display:block;width:100%;min-height:48px;background:#073f32;color:white;border:0;border-radius:12px;font:600 16px system-ui;padding:12px;margin:20px 0}button:focus-visible{outline:3px solid #0891b2;outline-offset:3px}}
+  style.textContent=`@media screen{*{box-sizing:border-box}html{width:100%;-webkit-text-size-adjust:100%;text-size-adjust:100%}body{width:100%;margin:0 auto;padding:clamp(16px,4vw,32px);font:16px/1.5 system-ui,sans-serif}h1{font-size:clamp(22px,5vw,28px);line-height:1.2}h2{font-size:clamp(17px,4vw,22px);overflow-wrap:break-word}small{display:block;margin:16px 0;font-size:13px}button{display:block;width:100%;min-height:48px;background:#073f32;color:white;border:0;border-radius:12px;font:600 16px system-ui;padding:12px;margin:20px 0}button:focus-visible{outline:3px solid #0891b2;outline-offset:3px}}
   @media screen and (max-width:600px){table,tbody{display:block;width:100%}thead{display:none}tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border:1px solid #b8c9c0;border-radius:12px;padding:12px;margin:12px 0}tr:has(th){display:none}td{display:block;width:auto!important;min-width:0;border:0;padding:4px;font-size:14px;overflow-wrap:break-word}td::before{content:attr(data-label);display:block;font-size:12px;font-weight:700;color:#465b50} ${kind==='ranking'?'td:nth-child(3){grid-column:1/-1;grid-row:1;font-weight:700}':'td:first-child{grid-column:1/-1;font-weight:700}'}}
   @media print{@page{size:A4;margin:15mm}body{margin:0;padding:0;max-width:none}button{display:none!important}tr{break-inside:avoid}}`;
   d.head.append(style);
@@ -223,6 +222,9 @@ function printRanking(data:Ranking,modality:string,visible:Item[]){
   if(!win){window.alert('Permita a abertura de uma nova janela para imprimir o relatório.');return;}
   win.opener=null;
   const d=win.document;
+  d.open();
+  d.write('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body></body></html>');
+  d.close();
   d.title='Universo IF Avalia — Ranking';
   const style=d.createElement('style');
   style.textContent='@page{size:A4;margin:15mm}body{font:14px system-ui;color:#173b34;margin:24px auto;padding:0 16px;max-width:900px}h1{font-size:26px;margin-bottom:4px}h2{font-size:18px}header{border-bottom:3px solid #087a55;padding-bottom:12px}table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px}th,td{padding:8px 5px;border-bottom:1px solid #b8c9c0;text-align:left;overflow-wrap:break-word;vertical-align:top}th:nth-child(3){width:48%}th:nth-child(1){width:9%}th:nth-child(2){width:15%}thead{display:table-header-group}tr{break-inside:avoid}button{padding:12px;margin:16px 0}small{display:block;margin-top:16px}@media print{button{display:none}body{margin:0;padding:0;max-width:none}}';
@@ -246,6 +248,9 @@ function printProject(item:Item,items:Item[],modality:string){
   if(!win){window.alert('Permita a abertura de uma nova janela para imprimir o relatório.');return;}
   win.opener=null;
   const d=win.document;
+  d.open();
+  d.write('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body></body></html>');
+  d.close();
   d.title=item.id+' — Relatório individual';
   const style=d.createElement('style');
   style.textContent='body{font:16px system-ui;color:#103b32;max-width:800px;margin:40px auto;padding:24px}table{border-collapse:collapse;width:100%}th,td{padding:12px;border:1px solid #b8c9c0;text-align:left}h1{font-size:28px}small{color:#465b50}@media print{button{display:none}}';
