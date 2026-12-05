@@ -134,6 +134,8 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
     } catch {setMessage('Não foi possível recuperar sua jornada. Tente novamente.');}
     finally {inFlight.current=false;setBusy(false);}
   }
+  const restored = useRef(false);
+  useEffect(()=>{if(open && remember && code.trim().length>=20 && !restored.current){restored.current=true;void loadJourney();}},[open]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (inFlight.current || !open) return;
@@ -187,6 +189,7 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
     <label>Código individual<input type="password" value={code} disabled={busy||!!journey} onChange={e=>setCode(e.target.value)} autoComplete="off" maxLength={200}/></label>
     {!journey && <label><input type="checkbox" checked={remember} onChange={e=>{setRemember(e.target.checked);if(!e.target.checked){try{sessionStorage.removeItem(storageKey);}catch{}}}}/> Lembrar código nesta aba (não use em dispositivo compartilhado)</label>}
     {!journey && <button type="button" className="button primary" disabled={busy||!open||code.trim().length<20} onClick={loadJourney}>Acessar minha jornada</button>}
+    {journey && <button type="button" className="button secondary" onClick={async()=>{try{await navigator.clipboard.writeText(code);setMessage("Código copiado. Guarde-o em local privado.");}catch{setMessage("Não foi possível copiar o código.");}}}>Copiar meu código</button>}
     {journey && <section className="journey-passport" aria-label="Passaporte digital"><p role="status">{journey.items.filter(x=>x.completed).length} de {journey.items.length} avaliações concluídas</p><progress aria-label="Progresso da jornada" max={journey.items.length||1} value={journey.items.filter(x=>x.completed).length}/><ul className="journey-cards">{journey.items.map(x=>{const p=projects.find(p=>p.id===x.id);return <li key={x.id} className={x.completed?"journey-done":"journey-pending"}><div className="journey-meta"><strong>{x.id}</strong><span>{x.completed?"✓ Concluído":"Pendente"}</span></div><strong>{p?.titulo}</strong><small>{p?.data} · {p?.inicio}–{p?.fim} · {p?.local}</small> {!x.completed&&<button type="button" disabled={busy} onClick={()=>{setProject(x.id);setScores([0,0,0,0]);}}>Avaliar</button>}</li>;})}</ul>{journey.next?<button type="button" disabled={busy} onClick={()=>{setProject(journey.next!);setScores([0,0,0,0]);}}>Próxima avaliação recomendada</button>:<p>Parabéns! Jornada concluída.</p>}</section>}
     <fieldset disabled={busy || !open || !journey || !journey.next}>
       <label>Buscar projeto<input type="search" value={projectQuery} onChange={e => setProjectQuery(e.target.value)} placeholder="Digite o título ou código"/></label>
