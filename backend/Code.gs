@@ -211,7 +211,7 @@ function doPost(e) {
       return reply({ok:true,data:{status:cfg.status === 'ABERTA' ? 'ABERTA' : 'FECHADA',minRanking:cfg.minRanking}});
     }
     if (body.action === 'ranking') return reply({ok:true,data:getPublicRanking(body.modality)});
-    if (body.action === 'admin') return reply({ok:true,data:adminOverview_(body.payload)});
+    if (body.action === 'admin') return reply({ok:true,data:body.payload && body.payload.operacao ? adminManage_(body.payload) : adminOverview_(body.payload)});
     if (body.action === 'journey') return reply({ok:true,data:journey_(body.payload)});
     if (body.action === 'vote') return reply({ok:true,data:submitVote(body.payload)});
     return reply({ok:false,error:'ACAO_INVALIDA'});
@@ -282,5 +282,36 @@ function configureJourney_() {
     const cfg=ss.getSheetByName('Configuracao');
     if(!Object.prototype.hasOwnProperty.call(readConfig_(),'PROJETOS_POR_AVALIADOR'))cfg.appendRow(['PROJETOS_POR_AVALIADOR',5]);
     SpreadsheetApp.flush();
+  }finally{lock.releaseLock();}
+}
+
+/** Gestão privada: substitui somente atribuição pendente, preservando histórico. */
+function adminManage_(payload) {
+  const secret=PropertiesService.getScriptProperties().getProperty('AVALIA_ADMIN_SECRET');
+  if(!secret || secret.length<32 || typeof payload.codigo!=='string' || hashToken_(payload.codigo)!==hashToken_(secret)) throw new Error('NAO_AUTORIZADO');
+  const lock=LockService.getScriptLock();lock.waitLock(30000);
+  try {
+    const ss=spreadsheet_();
+    if(payload.operacao==='configurar'){
+      const quota=Number(payload.quantidade);
+      if(!Number.isInteger(quota)||quota<1||quota>PROJECTS.length)throw new Error('REQUISICAO_INVALIDA');
+      const sh=ss.getSheetByName('Configuracao');
+      const rows=sh.getRange(1,1,sh.getLastRow(),2).getValues();
+      const index=rows.findIndex(r=>r[0]==='PROJETOS_POR_AVALIADOR');
+      if(index<0)sh.appendRow(['PROJETOS_POR_AVALIADOR',quota]);else sh.getRange(index+1,2,1,1).setValues([[quota]]);
+    }else if(payload.operacao==='substituir'){
+      const token=String(payload.avaliador||'').trim();
+      if(token.length<20||token.length>200)throw new Error('REQUISICAO_INVALIDA');
+      const hash=hashToken_(token), old=String(payload.anterior), next=String(payload.novo);
+      if(old===next||!PROJECTS.some(p=>p.id===next))throw new Error('REQUISICAO_INVALIDA');
+      const rows=(name,n)=>{const sh=ss.getSheetByName(name);return sh.getLastRow()>1?sh.getRange(2,1,sh.getLastRow()-1,n).getValues():[];};
+      if(!rows('Codigos',3).some(r=>String(r[0])===hash&&r[1]===true))throw new Error('CODIGO_INVALIDO_OU_DESABILITADO');
+      const assignments=rows('Atribuicoes',2);
+      const index=assignments.findIndex(r=>String(r[0])===hash&&String(r[1])===old);
+      if(index<0||assignments.some(r=>String(r[0])===hash&&String(r[1])===next)||rows('Avaliacoes',10).some(r=>String(r[1])===hash&&[old,next].includes(String(r[2]))&&String(r[9])==='VALIDO'))throw new Error('REQUISICAO_INVALIDA');
+      ss.getSheetByName('Atribuicoes').getRange(index+2,2,1,1).setValues([[next]]);
+    }else throw new Error('REQUISICAO_INVALIDA');
+    SpreadsheetApp.flush();
+    return adminOverview_(payload);
   }finally{lock.releaseLock();}
 }
