@@ -232,3 +232,22 @@ test('admin altera quota e substitui somente projeto pendente',()=>{
  assert.throws(()=>context.adminManage_({codigo,operacao:'substituir',avaliador:token,anterior:novo,novo:anterior}),/REQUISICAO_INVALIDA/);
  assert.throws(()=>context.adminManage_({codigo:'invalid',operacao:'configurar',quantidade:4}),/NAO_AUTORIZADO/);
 });
+
+ test('ranking comparativo mantém quatro médias distintas e exclui amostra insuficiente',()=>{
+ const {context,ss}=makeRuntime();
+ const votes=ss.getSheetByName('Avaliacoes');
+ for(const [id,notes,count] of [['EXT-001',[5,4,5,4],5],['EXT-002',[3,4,3,4],5],['EXT-003',[5,5,5,5],4]]){
+ for(let i=0;i<count;i++)votes.appendRow([id+i,'qa-fixture-'+i,id,...notes,1,new Date(),'VALIDO']);
+ }
+ const items=context.getPublicRanking('Mostra de Extensão').items;
+ assert.equal(items[0].id,'EXT-001');assert.equal(items[1].id,'EXT-002');
+ assert.deepEqual(Array.from(items[0].criterios),[5,4,5,4]);
+ assert.deepEqual(Array.from(items[1].criterios),[3,4,3,4]);
+ assert.equal(items.find(x=>x.id==='EXT-003').criterios,null);
+ });
+ test('jornada fechada não cria atribuições para código novo',()=>{
+ const {context,ss}=makeRuntime({openVoting:false});context.registerVoteCode_(token);
+ const before=ss.getSheetByName('Atribuicoes').getLastRow();
+ assert.throws(()=>context.journey_({codigo:token}),/VOTACAO_FECHADA/);
+ assert.equal(ss.getSheetByName('Atribuicoes').getLastRow(),before);
+ });
