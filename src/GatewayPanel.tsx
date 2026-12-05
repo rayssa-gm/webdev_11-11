@@ -320,9 +320,11 @@ function AdminPanel({base}:{base:string}){
 
 /** Demonstração exclusivamente local: nunca chama o gateway ou grava na planilha. */
 function DemoJourney({projects}:{projects:Project[]}) {
-  const [active,setActive]=useState(false);
-  const [code,setCode]=useState('');
-  const [done,setDone]=useState<Record<string,number[]>>({});
+  const [saved]=useState(()=>{try{const x=JSON.parse(sessionStorage.getItem('avalia-demo-v41')||'null');if(x && typeof x.code==='string' && x.code.startsWith('DEMO-') && x.done && typeof x.done==='object')return x as {code:string;done:Record<string,number[]>};}catch{}return null;});
+  const [active,setActive]=useState(!!saved);
+  const [code,setCode]=useState(saved?.code||'');
+  const [done,setDone]=useState<Record<string,number[]>>(saved?.done||{});
+  useEffect(()=>{try{if(active)sessionStorage.setItem('avalia-demo-v41',JSON.stringify({code,done}));else sessionStorage.removeItem('avalia-demo-v41');}catch{}},[active,code,done]);
   const [scores,setScores]=useState([0,0,0,0]);
   const [receipt,setReceipt]=useState('');
   const assigned=projects.slice(0,5);
@@ -338,7 +340,7 @@ function DemoJourney({projects}:{projects:Project[]}) {
     <h3>Experimente sem código oficial</h3>
     <p>Ambiente de demonstração: notas, recibos e resultados simulados não alteram a avaliação oficial.</p>
     {!active?<button type="button" className="button primary" onClick={start}>Iniciar demonstração</button>:<>
-      <p><strong>Código automático de demonstração:</strong> {code}</p>
+      <p><strong>Código automático de demonstração:</strong> {code}</p><button type="button" className="button secondary" onClick={()=>{void navigator.clipboard?.writeText(code).then(()=>setReceipt("Código demonstrativo copiado.")).catch(()=>setReceipt("Não foi possível copiar."));}}>Copiar código demonstrativo</button>
       <p role="status">{Object.keys(done).length} de {assigned.length} avaliações simuladas</p>
       <progress aria-label="Progresso da demonstração" max={assigned.length||1} value={Object.keys(done).length}/>
       <ul className="journey-cards">{assigned.map(p=><li key={p.id}><strong>{p.id} · {p.titulo}</strong><p>{done[p.id]?'Concluído (simulação)':'Pendente'}</p></li>)}</ul>
