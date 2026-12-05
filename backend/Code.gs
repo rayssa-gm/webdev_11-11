@@ -287,7 +287,12 @@ function adminManage_(payload) {
   const lock=LockService.getScriptLock();lock.waitLock(30000);
   try {
     const ss=spreadsheet_();
-    if(payload.operacao==='configurar'){
+    if(payload.operacao==='emitir_codigo'){
+      const token='IF-'+Utilities.getUuid()+'-'+Utilities.getUuid();
+      registerVoteCode_(token);
+      SpreadsheetApp.flush();
+      return {codigo:token};
+    }else if(payload.operacao==='configurar'){
       const quota=Number(payload.quantidade);
       if(!Number.isInteger(quota)||quota<1||quota>PROJECTS.length)throw new Error('REQUISICAO_INVALIDA');
       const sh=ss.getSheetByName('Configuracao');

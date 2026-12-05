@@ -43,7 +43,7 @@ export function GatewayPanel({ url, projectId, modality, projects }: {
   const base = url.replace(/\/$/, '');
   return <><button type="button" className="button secondary" aria-pressed={contrast} onClick={()=>setContrast(v=>!v)}>Alto contraste</button>{modality
     ? <RankingPanel base={base} modality={modality}/>
-    : <><VoteForm base={base} projectId={projectId} projects={projects}/><details><summary>Área da organização</summary><AdminPanel base={base}/></details></>}</>;
+    : <><DemoJourney projects={projects}/><VoteForm base={base} projectId={projectId} projects={projects}/><details><summary>Área da organização</summary><AdminPanel base={base}/></details></>}</>;
 }
 
 function useGatewayData<T>(url: string) {
@@ -108,7 +108,9 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
   const { data, error, retry } = useGatewayData<{ status: string }>(base + '/bootstrap');
   const [closed, setClosed] = useState(false);
   const [project, setProject] = useState(projectId || '');
-  const [code, setCode] = useState('');
+  const storageKey = 'avalia-jornada:'+base;
+  const [code, setCode] = useState(()=>{try{return sessionStorage.getItem(storageKey)||'';}catch{return '';}});
+  const [remember,setRemember]=useState(()=>{try{return !!sessionStorage.getItem(storageKey);}catch{return false;}});
   const [journey, setJourney] = useState<Journey|null>(null);
   const [projectQuery, setProjectQuery] = useState('');
   const [receipt, setReceipt] = useState('');
@@ -125,12 +127,15 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
     try {
       const reply=await api<Journey>(base+'/journey',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({codigo:code.trim()})});
       if(!reply.ok){setMessage(messages[reply.error]||'Não foi possível recuperar sua jornada.');return;}
+      if(remember){try{sessionStorage.setItem(storageKey,code.trim());}catch{}}
       setJourney(reply.data);
       setProject(reply.data.items.some(x=>x.id===projectId&&!x.completed)?projectId!:reply.data.next||'');
       setScores([0,0,0,0]);
     } catch {setMessage('Não foi possível recuperar sua jornada. Tente novamente.');}
     finally {inFlight.current=false;setBusy(false);}
   }
+  const restored = useRef(false);
+  useEffect(()=>{if(open && remember && code.trim().length>=20 && !restored.current){restored.current=true;void loadJourney();}},[open]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (inFlight.current || !open) return;
@@ -182,7 +187,9 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
     <p className={open ? "status-open" : "note"} role="status">{data ? open ? 'Votação aberta' : 'Votação fechada' : 'Consultando situação…'}</p>
     <h3>Minha Jornada</h3>
     <label>Código individual<input type="password" value={code} disabled={busy||!!journey} onChange={e=>setCode(e.target.value)} autoComplete="off" maxLength={200}/></label>
+    {!journey && <label><input type="checkbox" checked={remember} onChange={e=>{setRemember(e.target.checked);if(!e.target.checked){try{sessionStorage.removeItem(storageKey);}catch{}}}}/> Lembrar código nesta aba (não use em dispositivo compartilhado)</label>}
     {!journey && <button type="button" className="button primary" disabled={busy||!open||code.trim().length<20} onClick={loadJourney}>Acessar minha jornada</button>}
+    {journey && <button type="button" className="button secondary" onClick={async()=>{try{await navigator.clipboard.writeText(code);setMessage("Código copiado. Guarde-o em local privado.");}catch{setMessage("Não foi possível copiar o código.");}}}>Copiar meu código</button>}
     {journey && <section className="journey-passport" aria-label="Passaporte digital"><p role="status">{journey.items.filter(x=>x.completed).length} de {journey.items.length} avaliações concluídas</p><progress aria-label="Progresso da jornada" max={journey.items.length||1} value={journey.items.filter(x=>x.completed).length}/><ul className="journey-cards">{journey.items.map(x=>{const p=projects.find(p=>p.id===x.id);return <li key={x.id} className={x.completed?"journey-done":"journey-pending"}><div className="journey-meta"><strong>{x.id}</strong><span>{x.completed?"✓ Concluído":"Pendente"}</span></div><strong>{p?.titulo}</strong><small>{p?.data} · {p?.inicio}–{p?.fim} · {p?.local}</small> {!x.completed&&<button type="button" disabled={busy} onClick={()=>{setProject(x.id);setScores([0,0,0,0]);}}>Avaliar</button>}</li>;})}</ul>{journey.next?<button type="button" disabled={busy} onClick={()=>{setProject(journey.next!);setScores([0,0,0,0]);}}>Próxima avaliação recomendada</button>:<p>Parabéns! Jornada concluída.</p>}</section>}
     <fieldset disabled={busy || !open || !journey || !journey.next}>
       <label>Buscar projeto<input type="search" value={projectQuery} onChange={e => setProjectQuery(e.target.value)} placeholder="Digite o título ou código"/></label>
@@ -196,7 +203,7 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
       {scores.every(n => n >= 1 && n <= 5) && <p className="score-preview">Média simples: <strong>{decimal.format(weightedScore(scores))} / 5</strong></p>}
       <button className="button primary" type="submit">{busy ? 'Enviando…' : 'Enviar avaliação'}</button>
     </fieldset>
-    <p role="status">{message}</p>{receipt && <div className="receipt-actions"><a className="button secondary" href="#/ranking">Consultar ranking</a><button type="button" className="button secondary" onClick={() => {setProject(journey?.next||''); setProjectQuery(''); setReceipt(''); setMessage('');}}>Avaliar outro projeto</button></div>}<button type="button" className="button secondary" disabled={busy} onClick={() => {setCode('');setJourney(null);setProject('');setScores([0,0,0,0]);setReceipt('');setMessage('');request.current=null;}}>Limpar código deste formulário</button>
+    <p role="status">{message}</p>{receipt && <div className="receipt-actions"><a className="button secondary" href="#/ranking">Consultar ranking</a><button type="button" className="button secondary" onClick={() => {setProject(journey?.next||''); setProjectQuery(''); setReceipt(''); setMessage('');}}>Avaliar outro projeto</button></div>}<button type="button" className="button secondary" disabled={busy} onClick={() => {try{sessionStorage.removeItem(storageKey);}catch{}setCode('');setJourney(null);setProject('');setScores([0,0,0,0]);setReceipt('');setMessage('');request.current=null;}}>Limpar código deste formulário</button>
   </form>;
 }
 
@@ -267,6 +274,12 @@ function AdminPanel({base}:{base:string}){
   const [previous,setPrevious]=useState('');
   const [nextProject,setNextProject]=useState('');
   const [quota,setQuota]=useState('5');
+  const [issued,setIssued]=useState('');
+  async function issue(){
+    if(busy||secret.length<32)return;
+    setBusy(true);setIssued('');setMessage('');
+    try{const result=await api<{codigo:string}>(base+'/admin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({codigo:secret,operacao:'emitir_codigo'})});if(!result.ok||typeof result.data.codigo!=='string'){setMessage('Emissão recusada ou indisponível.');return;}setIssued(result.data.codigo);setMessage('Código oficial emitido. Entregue-o privadamente ao avaliador.');}catch{setMessage('Não foi possível confirmar a emissão.');}finally{setBusy(false);setSecret('');}
+  }
   async function manage(operation:'configurar'|'substituir'){
     setBusy(true);setMessage('');
     try{
@@ -300,13 +313,52 @@ function AdminPanel({base}:{base:string}){
     <p>{data.items.reduce((n,p)=>n+p.pendentes,0)} atribuições pendentes</p>
     <details><summary>Gerenciar atribuições</summary>
     <label>Credencial administrativa<input type="password" autoComplete="off" value={secret} onChange={e=>setSecret(e.target.value)}/></label>
+    <button type="button" disabled={busy||secret.length<32} onClick={issue}>Gerar código oficial</button>{issued&&<div><label>Código emitido<input readOnly value={issued}/></label><button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(issued);setMessage("Código copiado.");}catch{setMessage("Copie o código manualmente.");}}}>Copiar código emitido</button><button type="button" onClick={()=>setIssued("")}>Ocultar código</button></div>}
     <label>Projetos por novo avaliador<input type="number" min="1" max={data.items.length} value={quota} onChange={e=>setQuota(e.target.value)}/></label>
     <button type="button" disabled={busy||secret.length<32||!Number.isInteger(Number(quota))||Number(quota)<1||Number(quota)>data.items.length} onClick={()=>manage('configurar')}>Salvar quantidade</button>
     <label>Código do avaliador<input type="password" autoComplete="off" value={evaluator} onChange={e=>setEvaluator(e.target.value)}/></label>
     <label>Projeto pendente a substituir<select value={previous} onChange={e=>setPrevious(e.target.value)}><option value="">Selecione</option>{data.items.map(p=><option key={p.id} value={p.id}>{p.id} · {p.titulo}</option>)}</select></label>
     <label>Novo projeto<select value={nextProject} onChange={e=>setNextProject(e.target.value)}><option value="">Selecione</option>{data.items.filter(p=>p.id!==previous).map(p=><option key={p.id} value={p.id}>{p.id} · {p.titulo}</option>)}</select></label>
     <button type="button" disabled={busy||secret.length<32||evaluator.length<20||!previous||!nextProject||previous===nextProject} onClick={()=>manage('substituir')}>Substituir atribuição pendente</button></details>
-    <button type="button" onClick={download}>Exportar cobertura (CSV)</button><button type="button" onClick={()=>{setData(null);setSecret('');setEvaluator('');}}>Encerrar consulta</button>
+    <button type="button" onClick={download}>Exportar cobertura (CSV)</button><button type="button" onClick={()=>{setData(null);setSecret('');setEvaluator('');setIssued('');}}>Encerrar consulta</button>
     <div style={{overflowX:'auto'}}><table><thead><tr><th>Projeto</th><th>Avaliações</th><th>Pendentes</th><th>Cobertura</th></tr></thead><tbody>{data.items.map(p=><tr key={p.id}><th scope="row">{p.id} · {p.titulo}</th><td>{p.total}</td><td>{p.pendentes}</td><td><progress aria-label={'Cobertura '+p.id} max={data.minimum} value={Math.min(p.total,data.minimum)}/></td></tr>)}</tbody></table></div></>}
+  </section>;
+}
+
+/** Demonstração exclusivamente local: nunca chama o gateway ou grava na planilha. */
+function demoId(){
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+}
+function DemoJourney({projects}:{projects:Project[]}) {
+  const [saved]=useState(()=>{try{const x=JSON.parse(sessionStorage.getItem('avalia-demo-v41')||'null');if(x && typeof x.code==='string' && x.code.startsWith('DEMO-') && x.done && typeof x.done==='object')return x as {code:string;done:Record<string,number[]>};}catch{}return null;});
+  const [active,setActive]=useState(!!saved);
+  const [code,setCode]=useState(saved?.code||'');
+  const [done,setDone]=useState<Record<string,number[]>>(saved?.done||{});
+  useEffect(()=>{try{if(active)sessionStorage.setItem('avalia-demo-v41',JSON.stringify({code,done}));else sessionStorage.removeItem('avalia-demo-v41');}catch{}},[active,code,done]);
+  const [scores,setScores]=useState([0,0,0,0]);
+  const [receipt,setReceipt]=useState('');
+  const assigned=projects.slice(0,5);
+  const next=assigned.find(p=>!done[p.id]);
+  function start(){
+    setCode('DEMO-'+demoId());setDone({});setScores([0,0,0,0]);setReceipt('');setActive(true);
+  }
+  const examples:Item[]= [
+    {id:'DEMO-A',titulo:'Projeto fictício A',total:5,media:4.5,posicao:1,criterios:[5,4,5,4]},
+    {id:'DEMO-B',titulo:'Projeto fictício B',total:5,media:3.75,posicao:2,criterios:[4,4,3,4]}
+  ];
+  return <section className="journey-passport demo-passport" aria-label="Demonstração interativa">
+    <h3>Experimente sem código oficial</h3>
+    <p>Ambiente de demonstração: notas, recibos e resultados simulados não alteram a avaliação oficial.</p>
+    {!active?<button type="button" className="button primary" onClick={start}>Iniciar demonstração</button>:<>
+      <p className="demo-code"><strong>Código automático de demonstração:</strong> <code>{code}</code></p><button type="button" className="button secondary" onClick={()=>{if(!navigator.clipboard){setReceipt("Selecione e copie o código manualmente.");return;}void navigator.clipboard.writeText(code).then(()=>setReceipt("Código demonstrativo copiado.")).catch(()=>setReceipt("Não foi possível copiar."));}}>Copiar código demonstrativo</button>
+      <p role="status">{Object.keys(done).length} de {assigned.length} avaliações simuladas</p>
+      <progress aria-label="Progresso da demonstração" max={assigned.length||1} value={Object.keys(done).length}/>
+      <ul className="journey-cards">{assigned.map(p=><li key={p.id}><strong>{p.id} · {p.titulo}</strong><p>{done[p.id]?'Concluído (simulação)':'Pendente'}</p></li>)}</ul>
+      {next?<><h4>Próximo projeto: {next.id}</h4>{CRITERIA.map((label,i)=><fieldset className="score-group" key={label}><legend>{label} · 25%</legend><div className="score-options">{[1,2,3,4,5].map(n=><label key={n} className={scores[i]===n?'score-selected':''}><input type="radio" name={'demo-'+i} checked={scores[i]===n} onChange={()=>setScores(old=>old.map((v,j)=>i===j?n:v))}/><span>{n}</span></label>)}</div></fieldset>)}<button type="button" className="button primary" disabled={scores.some(n=>!n)} onClick={()=>{setDone(old=>({...old,[next.id]:scores}));setReceipt('Recibo simulado: '+demoId()+' · Média '+decimal.format(weightedScore(scores)));setScores([0,0,0,0]);}}>Simular avaliação</button></>:<p>Jornada de demonstração concluída!</p>}
+      <p role="status">{receipt}</p>
+      <details><summary>Explorar radar comparativo (dados fictícios)</summary><Radar item={examples[1]} items={examples}/></details>
+      <details className="admin-intelligence"><summary>Conhecer a central administrativa (simulação)</summary><p>Indicadores exclusivamente desta demonstração. Nenhum dado oficial é consultado.</p><div className="rank-summary"><div><strong>{Object.keys(done).length}</strong><span>Avaliações simuladas</span></div><div><strong>{assigned.length-Object.keys(done).length}</strong><span>Pendentes</span></div><div><strong>1</strong><span>Avaliador simulado</span></div></div><table><thead><tr><th>Projeto</th><th>Estado</th><th>Média simulada</th></tr></thead><tbody>{assigned.map(p=><tr key={p.id}><th scope="row">{p.id}</th><td>{done[p.id]?"Concluído":"Pendente"}</td><td>{done[p.id]?decimal.format(weightedScore(done[p.id])):"—"}</td></tr>)}</tbody></table></details>
+      <button type="button" className="button secondary" onClick={()=>{setActive(false);setCode('');setDone({});setReceipt('');}}>Encerrar demonstração</button>
+    </>}
   </section>;
 }

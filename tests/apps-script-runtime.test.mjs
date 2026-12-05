@@ -58,6 +58,7 @@ function makeRuntime({activeSpreadsheet=null,openVoting=true}={}){
     LockService:{getScriptLock:()=>({waitLock:()=>{},releaseLock:()=>{}})},
     CacheService:{getScriptCache:()=>({get:k=>cache.get(k)||null,put:(k,v)=>cache.set(k,v),remove:k=>cache.delete(k)})},
     Utilities:{
+      getUuid:()=>crypto.randomUUID(),
       DigestAlgorithm:{SHA_256:'SHA-256'},
       Charset:{UTF_8:'utf8'},
       computeDigest:(algo,value)=>Array.from(crypto.createHash('sha256').update(value,'utf8').digest())
@@ -265,4 +266,25 @@ test('migração fechada preserva histórico e códigos',()=>{
  context.configureJourney_();context.configureJourney_();
  assert.equal(JSON.stringify(votes.values),before);assert.equal(JSON.stringify(ss.getSheetByName('Codigos').values),codes);
  assert.equal(ss.getSheetByName('Configuracao').values.filter(r=>r[0]==='PROJETOS_POR_AVALIADOR').length,1);
+});
+
+test('emissão oficial exige administrador, gera códigos únicos e armazena somente hash',()=>{
+ const {context,ss,props}=makeRuntime();
+ const codigo='QA-ADMIN-SINTETICO-12345678901234567890';
+ props.set('AVALIA_ADMIN_SECRET',codigo);
+ const codes=ss.getSheetByName('Codigos'),votes=ss.getSheetByName('Avaliacoes');
+ context.registerVoteCode_(token);
+ const before=JSON.stringify(codes.values);
+ assert.throws(()=>context.adminManage_({codigo:'invalid',operacao:'emitir_codigo'}),/NAO_AUTORIZADO/);
+ assert.equal(JSON.stringify(codes.values),before);
+ const a=context.adminManage_({codigo,operacao:'emitir_codigo'}).codigo;
+ const b=context.adminManage_({codigo,operacao:'emitir_codigo'}).codigo;
+ assert.notEqual(a,b);
+ assert.equal(codes.getLastRow(),4);
+ assert.equal(codes.values[2][0],context.hashToken_(a));
+ assert.equal(JSON.stringify(codes.values).includes(a),false);
+ assert.equal(context.journey_({codigo:a}).items.length,5);
+ assert.equal(context.journey_({codigo:token}).items.length,5);
+ assert.equal(votes.getLastRow(),1);
+ assert.throws(()=>context.journey_({codigo:'DEMO-'+crypto.randomUUID()}),/CODIGO_INVALIDO/);
 });
