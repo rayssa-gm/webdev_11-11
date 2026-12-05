@@ -246,6 +246,8 @@ function journey_(payload) {
       if(ids.length) ss.getSheetByName('Atribuicoes').getRange(ss.getSheetByName('Atribuicoes').getLastRow()+1,1,ids.length,2).setValues(ids.map(id=>[hash,id]));
       SpreadsheetApp.flush();
     }
+    const order=id=>{const p=PROJECTS.find(p=>p.id===id);return p?p.data+' '+p.inicio+' '+p.local+' '+p.id:id;};
+    ids.sort((a,b)=>Number(done.has(a))-Number(done.has(b))||order(a).localeCompare(order(b)));
     return {items:ids.map(id=>({id,completed:done.has(id)})),next:ids.find(id=>!done.has(id))||null};
   } finally {lock.releaseLock();}
 }
@@ -262,4 +264,20 @@ function adminOverview_(payload) {
   const minimum=Number(readConfig_().MIN_RANKING||MIN_RANKING);
   const items=PROJECTS.map(p=>({id:p.id,titulo:p.titulo,modalidade:p.modalidade,total:votes.filter(r=>String(r[2])===p.id).length,pendentes:assigned.filter(r=>String(r[1])===p.id&&!completed.has(String(r[0])+':'+p.id)).length}));
   return {minimum,items,total:votes.length,ativos:new Set(votes.map(r=>String(r[1]))).size,cobertura:items.filter(p=>p.total>=minimum).length};
+}
+
+/** Executar somente pelo editor autorizado, com avaliações fechadas. Não altera registros existentes. */
+function configureJourney_() {
+  if(String(readConfig_().STATUS_VOTACAO)!=='FECHADA') throw new Error('VOTACAO_FECHADA_EXIGIDA');
+  const lock=LockService.getScriptLock();lock.waitLock(30000);
+  try{
+    const ss=spreadsheet_();
+    let sh=ss.getSheetByName('Atribuicoes');
+    if(!sh)sh=ss.insertSheet('Atribuicoes');
+    if(sh.getLastRow()===0)sh.getRange(1,1,1,2).setValues([SHEETS.Atribuicoes]);
+    sh.setFrozenRows(1);
+    const cfg=ss.getSheetByName('Configuracao');
+    if(!Object.prototype.hasOwnProperty.call(readConfig_(),'PROJETOS_POR_AVALIADOR'))cfg.appendRow(['PROJETOS_POR_AVALIADOR',5]);
+    SpreadsheetApp.flush();
+  }finally{lock.releaseLock();}
 }
