@@ -65,3 +65,10 @@
 @media(max-width:650px){.main-content>.section{padding-top:22px}.vote-card{display:block}.vote-card>.service-icon{display:none}.gateway-form input,.gateway-form select{font-size:16px}.mobile-nav button{min-height:48px;flex:1}.rank-switch button{min-height:44px}.rank-tools>label:first-child{flex-basis:100%}.rank-links .button{flex:1}.gateway-form .score-group{padding:9px}.gateway-form .score-options label{min-height:48px}.section-heading{gap:8px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 @media print{.rank-tools,.rank-links,.receipt-actions{display:none!important}}
+
+/* Acessibilidade v4: contraste explícito e foco visível. */
+html.avalia-contrast body,html.avalia-contrast body * { background-color:#000 !important; color:#fff !important; border-color:#fff !important; }
+html.avalia-contrast a,html.avalia-contrast button { color:#ffeb00 !important; text-decoration:underline; }
+html.avalia-contrast :focus-visible { outline:3px solid #ffeb00 !important; outline-offset:3px; }
+html.avalia-contrast input:checked + span { background:#ffeb00 !important; color:#000 !important; }
+html.avalia-contrast progress { accent-color:#ffeb00; }
