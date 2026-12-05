@@ -86,5 +86,10 @@ html.avalia-contrast progress { accent-color:#ffeb00; }
 .admin-intelligence th,.admin-intelligence td,.gateway-rank th,.gateway-rank td{padding:10px 8px;border-bottom:1px solid #cbd8cc;text-align:left;vertical-align:top}
 .admin-intelligence table{min-width:440px}.admin-intelligence td:not(:first-child){text-align:center}.admin-intelligence td:last-child{min-width:90px}
 .radar-heading{margin:18px 0 8px}.gateway-rank svg[role=img]{display:block;margin:8px auto}
-html.high-contrast .journey-passport button,html.high-contrast .admin-intelligence button{border:2px solid #ffff00!important;color:#ffff00!important;background:#000!important}
+html.avalia-contrast .journey-passport button,html.avalia-contrast .admin-intelligence button{border:2px solid #ffff00!important;color:#ffff00!important;background:#000!important}
 @media(max-width:600px){.journey-passport,.admin-intelligence{padding:10px}.journey-cards li{padding:10px}.gateway-rank th,.gateway-rank td{padding:6px 3px;font-size:.75rem}}
+
+html.avalia-contrast .journey-passport progress,html.avalia-contrast .admin-intelligence progress{accent-color:#ffeb00}
+.gateway-form fieldset,.gateway-form select,.admin-intelligence select{min-width:0;max-width:100%}
+.admin-intelligence button{margin:4px 4px 4px 0}
+.gateway-rank details>button{margin:8px 8px 0 0}
