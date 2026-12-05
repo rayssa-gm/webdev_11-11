@@ -274,6 +274,12 @@ function AdminPanel({base}:{base:string}){
   const [previous,setPrevious]=useState('');
   const [nextProject,setNextProject]=useState('');
   const [quota,setQuota]=useState('5');
+  const [issued,setIssued]=useState('');
+  async function issue(){
+    if(busy||secret.length<32)return;
+    setBusy(true);setIssued('');setMessage('');
+    try{const result=await api<{codigo:string}>(base+'/admin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({codigo:secret,operacao:'emitir_codigo'})});if(!result.ok||typeof result.data.codigo!=='string'){setMessage('Emissão recusada ou indisponível.');return;}setIssued(result.data.codigo);setMessage('Código oficial emitido. Entregue-o privadamente ao avaliador.');}catch{setMessage('Não foi possível confirmar a emissão.');}finally{setBusy(false);setSecret('');}
+  }
   async function manage(operation:'configurar'|'substituir'){
     setBusy(true);setMessage('');
     try{
@@ -307,13 +313,14 @@ function AdminPanel({base}:{base:string}){
     <p>{data.items.reduce((n,p)=>n+p.pendentes,0)} atribuições pendentes</p>
     <details><summary>Gerenciar atribuições</summary>
     <label>Credencial administrativa<input type="password" autoComplete="off" value={secret} onChange={e=>setSecret(e.target.value)}/></label>
+    <button type="button" disabled={busy||secret.length<32} onClick={issue}>Gerar código oficial</button>{issued&&<div><label>Código emitido<input readOnly value={issued}/></label><button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(issued);setMessage("Código copiado.");}catch{setMessage("Copie o código manualmente.");}}}>Copiar código emitido</button><button type="button" onClick={()=>setIssued("")}>Ocultar código</button></div>}
     <label>Projetos por novo avaliador<input type="number" min="1" max={data.items.length} value={quota} onChange={e=>setQuota(e.target.value)}/></label>
     <button type="button" disabled={busy||secret.length<32||!Number.isInteger(Number(quota))||Number(quota)<1||Number(quota)>data.items.length} onClick={()=>manage('configurar')}>Salvar quantidade</button>
     <label>Código do avaliador<input type="password" autoComplete="off" value={evaluator} onChange={e=>setEvaluator(e.target.value)}/></label>
     <label>Projeto pendente a substituir<select value={previous} onChange={e=>setPrevious(e.target.value)}><option value="">Selecione</option>{data.items.map(p=><option key={p.id} value={p.id}>{p.id} · {p.titulo}</option>)}</select></label>
     <label>Novo projeto<select value={nextProject} onChange={e=>setNextProject(e.target.value)}><option value="">Selecione</option>{data.items.filter(p=>p.id!==previous).map(p=><option key={p.id} value={p.id}>{p.id} · {p.titulo}</option>)}</select></label>
     <button type="button" disabled={busy||secret.length<32||evaluator.length<20||!previous||!nextProject||previous===nextProject} onClick={()=>manage('substituir')}>Substituir atribuição pendente</button></details>
-    <button type="button" onClick={download}>Exportar cobertura (CSV)</button><button type="button" onClick={()=>{setData(null);setSecret('');setEvaluator('');}}>Encerrar consulta</button>
+    <button type="button" onClick={download}>Exportar cobertura (CSV)</button><button type="button" onClick={()=>{setData(null);setSecret('');setEvaluator('');setIssued('');}}>Encerrar consulta</button>
     <div style={{overflowX:'auto'}}><table><thead><tr><th>Projeto</th><th>Avaliações</th><th>Pendentes</th><th>Cobertura</th></tr></thead><tbody>{data.items.map(p=><tr key={p.id}><th scope="row">{p.id} · {p.titulo}</th><td>{p.total}</td><td>{p.pendentes}</td><td><progress aria-label={'Cobertura '+p.id} max={data.minimum} value={Math.min(p.total,data.minimum)}/></td></tr>)}</tbody></table></div></>}
   </section>;
 }
