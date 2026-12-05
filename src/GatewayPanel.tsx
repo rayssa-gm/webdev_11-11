@@ -108,7 +108,9 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
   const { data, error, retry } = useGatewayData<{ status: string }>(base + '/bootstrap');
   const [closed, setClosed] = useState(false);
   const [project, setProject] = useState(projectId || '');
-  const [code, setCode] = useState('');
+  const storageKey = 'avalia-jornada:'+base;
+  const [code, setCode] = useState(()=>{try{return sessionStorage.getItem(storageKey)||'';}catch{return '';}});
+  const [remember,setRemember]=useState(()=>{try{return !!sessionStorage.getItem(storageKey);}catch{return false;}});
   const [journey, setJourney] = useState<Journey|null>(null);
   const [projectQuery, setProjectQuery] = useState('');
   const [receipt, setReceipt] = useState('');
@@ -125,6 +127,7 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
     try {
       const reply=await api<Journey>(base+'/journey',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({codigo:code.trim()})});
       if(!reply.ok){setMessage(messages[reply.error]||'Não foi possível recuperar sua jornada.');return;}
+      if(remember){try{sessionStorage.setItem(storageKey,code.trim());}catch{}}
       setJourney(reply.data);
       setProject(reply.data.items.some(x=>x.id===projectId&&!x.completed)?projectId!:reply.data.next||'');
       setScores([0,0,0,0]);
@@ -182,6 +185,7 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
     <p className={open ? "status-open" : "note"} role="status">{data ? open ? 'Votação aberta' : 'Votação fechada' : 'Consultando situação…'}</p>
     <h3>Minha Jornada</h3>
     <label>Código individual<input type="password" value={code} disabled={busy||!!journey} onChange={e=>setCode(e.target.value)} autoComplete="off" maxLength={200}/></label>
+    {!journey && <label><input type="checkbox" checked={remember} onChange={e=>{setRemember(e.target.checked);if(!e.target.checked){try{sessionStorage.removeItem(storageKey);}catch{}}}}/> Lembrar código nesta aba (não use em dispositivo compartilhado)</label>}
     {!journey && <button type="button" className="button primary" disabled={busy||!open||code.trim().length<20} onClick={loadJourney}>Acessar minha jornada</button>}
     {journey && <section className="journey-passport" aria-label="Passaporte digital"><p role="status">{journey.items.filter(x=>x.completed).length} de {journey.items.length} avaliações concluídas</p><progress aria-label="Progresso da jornada" max={journey.items.length||1} value={journey.items.filter(x=>x.completed).length}/><ul className="journey-cards">{journey.items.map(x=>{const p=projects.find(p=>p.id===x.id);return <li key={x.id} className={x.completed?"journey-done":"journey-pending"}><div className="journey-meta"><strong>{x.id}</strong><span>{x.completed?"✓ Concluído":"Pendente"}</span></div><strong>{p?.titulo}</strong><small>{p?.data} · {p?.inicio}–{p?.fim} · {p?.local}</small> {!x.completed&&<button type="button" disabled={busy} onClick={()=>{setProject(x.id);setScores([0,0,0,0]);}}>Avaliar</button>}</li>;})}</ul>{journey.next?<button type="button" disabled={busy} onClick={()=>{setProject(journey.next!);setScores([0,0,0,0]);}}>Próxima avaliação recomendada</button>:<p>Parabéns! Jornada concluída.</p>}</section>}
     <fieldset disabled={busy || !open || !journey || !journey.next}>
@@ -196,7 +200,7 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
       {scores.every(n => n >= 1 && n <= 5) && <p className="score-preview">Média simples: <strong>{decimal.format(weightedScore(scores))} / 5</strong></p>}
       <button className="button primary" type="submit">{busy ? 'Enviando…' : 'Enviar avaliação'}</button>
     </fieldset>
-    <p role="status">{message}</p>{receipt && <div className="receipt-actions"><a className="button secondary" href="#/ranking">Consultar ranking</a><button type="button" className="button secondary" onClick={() => {setProject(journey?.next||''); setProjectQuery(''); setReceipt(''); setMessage('');}}>Avaliar outro projeto</button></div>}<button type="button" className="button secondary" disabled={busy} onClick={() => {setCode('');setJourney(null);setProject('');setScores([0,0,0,0]);setReceipt('');setMessage('');request.current=null;}}>Limpar código deste formulário</button>
+    <p role="status">{message}</p>{receipt && <div className="receipt-actions"><a className="button secondary" href="#/ranking">Consultar ranking</a><button type="button" className="button secondary" onClick={() => {setProject(journey?.next||''); setProjectQuery(''); setReceipt(''); setMessage('');}}>Avaliar outro projeto</button></div>}<button type="button" className="button secondary" disabled={busy} onClick={() => {try{sessionStorage.removeItem(storageKey);}catch{}setCode('');setJourney(null);setProject('');setScores([0,0,0,0]);setReceipt('');setMessage('');request.current=null;}}>Limpar código deste formulário</button>
   </form>;
 }
 
