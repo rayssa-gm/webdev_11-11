@@ -114,3 +114,19 @@ html.avalia-contrast .journey-passport progress,html.avalia-contrast .admin-inte
 input[type=checkbox]{width:18px!important;height:18px!important;min-height:0!important;vertical-align:middle;flex:none}
 html.avalia-contrast .demo-passport{border:2px solid white}
 html.avalia-contrast .demo-passport .score-selected span{outline:3px solid yellow}
+
+/* QA mobile: keep demonstration tables inside their cards in both contrast modes. */
+.demo-passport,.demo-passport details,.demo-passport .admin-intelligence{min-width:0;max-width:100%;box-sizing:border-box}
+.demo-passport table,.demo-passport .admin-intelligence table{width:100%;min-width:0!important;max-width:100%;table-layout:fixed;border-collapse:collapse}
+.demo-passport table th,.demo-passport table td{min-width:0!important;white-space:normal!important;overflow-wrap:anywhere;padding:8px 4px}
+.demo-passport .admin-intelligence table th:first-child{width:27%}
+.demo-passport .admin-intelligence table th:nth-child(2){width:35%}
+.demo-passport .admin-intelligence table th:nth-child(3){width:38%}
+@media(max-width:600px){
+ .demo-passport table{font-size:.78rem}
+ .demo-passport .admin-intelligence{padding:10px}
+ .demo-passport .rank-summary{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .demo-passport .rank-summary>div{min-width:0;overflow-wrap:anywhere}
+ .demo-passport button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+ .demo-passport svg{max-width:100%;height:auto}
+}
