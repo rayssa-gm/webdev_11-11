@@ -100,11 +100,13 @@ const payload=(id,project='NAC-001',code=token)=>({id_requisicao:id,codigo:code,
 test('Apps Script aceita um código em projetos diferentes e bloqueia repetição no mesmo projeto',()=>{
   const {context,ss}=makeRuntime();
   context.registerVoteCode_(token);
-  const a=context.submitVote(payload('req_12345678901234567890'));
-  const b=context.submitVote(payload('req_22345678901234567890','NAC-002'));
+  const journey=context.journey_({codigo:token});
+  const firstId=journey.items[0].id, secondId=journey.items[1].id;
+  const a=context.submitVote(payload('req_12345678901234567890',firstId));
+  const b=context.submitVote(payload('req_22345678901234567890',secondId));
   assert.equal(a.score,4.00); assert.equal(b.ok,true);
   const before=ss.getSheetByName('Avaliacoes').getLastRow();
-  assert.throws(()=>context.submitVote(payload('req_32345678901234567890')),/VOTO_DUPLICADO/);
+  assert.throws(()=>context.submitVote(payload('req_32345678901234567890',firstId)),/VOTO_DUPLICADO/);
   assert.equal(ss.getSheetByName('Avaliacoes').getLastRow(),before);
 });
 
@@ -119,18 +121,18 @@ test('Apps Script valida token e notas no servidor',()=>{
 test('Apps Script emite recibo idempotente e ranking sem hash de token',()=>{
   const {context}=makeRuntime();
   context.registerVoteCode_(token);
-  const first=context.submitVote(payload('req_72345678901234567890'));
-  const retry=context.submitVote(payload('req_72345678901234567890'));
+  const id=context.journey_({codigo:token}).items[0].id;
+  const first=context.submitVote(payload('req_72345678901234567890',id));
+  const retry=context.submitVote(payload('req_72345678901234567890',id));
   assert.equal(retry.idempotent,true);
   assert.equal(retry.receipt,first.receipt);
   assert.equal(retry.score,first.score);
   assert.throws(
-    ()=>context.submitVote({...payload('req_72345678901234567890'),notas:[5,5,5,5]}),
+    ()=>context.submitVote({...payload('req_72345678901234567890',id),notas:[5,5,5,5]}),
     /ID_REQUISICAO_REUTILIZADO/,
   );
-  const ranking=context.getPublicRanking('Mostra Nacional');
-  assert.equal(ranking.items.length,24);
-  const underSample=ranking.items.find(x=>x.id==='NAC-001');
+  const ranking=context.getPublicRanking(id.startsWith('NAC')?'Mostra Nacional':'Mostra de Extensão');
+  const underSample=ranking.items.find(x=>x.id===id);
   assert.equal(underSample.total,1);
   assert.equal(underSample.elegivel,false);
   assert.equal(underSample.media,null);
@@ -142,9 +144,10 @@ test('Apps Script emite recibo idempotente e ranking sem hash de token',()=>{
 test('duas submissões concorrentes do mesmo par geram uma única linha',async()=>{
   const {context,ss}=makeRuntime();
   context.registerVoteCode_(token);
+  const id=context.journey_({codigo:token}).items[0].id;
   const results=await Promise.allSettled([
-    Promise.resolve().then(()=>context.submitVote(payload('req_82345678901234567890'))),
-    Promise.resolve().then(()=>context.submitVote(payload('req_92345678901234567890')))
+    Promise.resolve().then(()=>context.submitVote(payload('req_82345678901234567890',id))),
+    Promise.resolve().then(()=>context.submitVote(payload('req_92345678901234567890',id)))
   ]);
   assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
   assert.equal(results.filter(r=>r.status==='rejected').length,1);
@@ -189,4 +192,24 @@ test('ranking usa uma única leitura da configuração e reaproveita o cache',()
   assert.equal(reads,1);
   assert.equal(context.getPublicRanking('Mostra Nacional').items.length,24);
   assert.equal(reads,1);
+});
+
+test('jornada persistente bloqueia projeto externo e recupera progresso',()=>{
+ const {context,ss}=makeRuntime();
+ context.registerVoteCode_(token);
+ const a=context.journey_({codigo:token});
+ assert.equal(a.items.length,5);
+ const b=context.journey_({codigo:token});
+ assert.equal(JSON.stringify(a),JSON.stringify(b));
+ const outside=context.getUiBootstrap().projects.find(p=>!a.items.some(x=>x.id===p.id)).id;
+ assert.throws(()=>context.submitVote(payload('req_outside_123456789012',outside)),/PROJETO_NAO_ATRIBUIDO/);
+ context.submitVote(payload('req_inside_123456789012',a.next));
+ assert.equal(context.journey_({codigo:token}).items.filter(x=>x.completed).length,1);
+ assert.equal(ss.getSheetByName('Atribuicoes').getLastRow(),6);
+});
+test('admin exige segredo independente',()=>{
+ const {context,props}=makeRuntime();
+ assert.throws(()=>context.adminOverview_({codigo:token}),/NAO_AUTORIZADO/);
+ props.set('AVALIA_ADMIN_SECRET','QA-ADMIN-SINTETICO-12345678901234567890');
+ assert.equal(context.adminOverview_({codigo:'QA-ADMIN-SINTETICO-12345678901234567890'}).items.length,46);
 });
