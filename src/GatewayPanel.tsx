@@ -95,7 +95,7 @@ function RankingPanel({ base, modality }: { base: string; modality: string }) {
           ? 'Aguardando amostra mínima de ' + data.minimum : decimal.format(item.media) + ' / 5'}</p>
         <div className="rank-progress"><progress aria-label={'Avaliações para classificação de ' + item.id} max={data.minimum} value={Math.min(item.total, data.minimum)}/><small>{item.total >= data.minimum ? 'Amostra mínima atingida' : 'Faltam ' + (data.minimum - item.total) + ' avaliações'}</small></div><div className="rank-links"><a className="button secondary" href={'#/projetos/' + item.id}>Ver projeto</a><a className="button primary" href={'#/avaliar/' + item.id}>Avaliar</a></div>
         {item.criterios && <details><summary>Médias por critério</summary>
-          <Radar item={item} items={data.items}/><button type="button" className="button secondary" onClick={()=>{const report=document.createElement('a');const url=URL.createObjectURL(new Blob([JSON.stringify({projeto:item.id,titulo:item.titulo,modalidade:modality,avaliacoes:item.total,media:item.media,criterios:CRITERIA.map((nome,i)=>({nome,media:item.criterios![i]}))},null,2)],{type:'application/json'}));report.href=url;report.download=item.id+'-relatorio.json';report.click();URL.revokeObjectURL(url);}}>Exportar relatório individual</button>
+          <Radar item={item} items={data.items}/><button type="button" className="button secondary" onClick={()=>printProject(item,data.items,modality)}>Imprimir relatório individual / PDF</button><button type="button" className="button secondary" onClick={()=>{const report=document.createElement('a');const url=URL.createObjectURL(new Blob([JSON.stringify({projeto:item.id,titulo:item.titulo,modalidade:modality,avaliacoes:item.total,media:item.media,criterios:CRITERIA.map((nome,i)=>({nome,media:item.criterios![i]}))},null,2)],{type:'application/json'}));report.href=url;report.download=item.id+'-relatorio.json';report.click();URL.revokeObjectURL(url);}}>Exportar relatório individual</button>
         </details>}
       </li>)}
     </ul>
@@ -166,6 +166,7 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
       setMessage('Avaliação registrada. Recibo: ' + reply.data.receipt + ' · Nota: ' + decimal.format(reply.data.score));
       setReceipt(reply.data.receipt);
       setJourney(old=>{if(!old)return old;const items=old.items.map(x=>x.id===project?{...x,completed:true}:x);return {items,next:items.find(x=>!x.completed)?.id||null};});
+      setProject('');
       setScores([0, 0, 0, 0]);
       request.current = null;
     } catch {
@@ -185,7 +186,7 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
     {journey && <section className="journey-passport" aria-label="Passaporte digital"><p role="status">{journey.items.filter(x=>x.completed).length} de {journey.items.length} avaliações concluídas</p><progress aria-label="Progresso da jornada" max={journey.items.length||1} value={journey.items.filter(x=>x.completed).length}/><ul className="journey-cards">{journey.items.map(x=>{const p=projects.find(p=>p.id===x.id);return <li key={x.id} className={x.completed?"journey-done":"journey-pending"}><div className="journey-meta"><strong>{x.id}</strong><span>{x.completed?"✓ Concluído":"Pendente"}</span></div><strong>{p?.titulo}</strong><small>{p?.data} · {p?.inicio}–{p?.fim} · {p?.local}</small> {!x.completed&&<button type="button" disabled={busy} onClick={()=>{setProject(x.id);setScores([0,0,0,0]);}}>Avaliar</button>}</li>;})}</ul>{journey.next?<button type="button" disabled={busy} onClick={()=>{setProject(journey.next!);setScores([0,0,0,0]);}}>Próxima avaliação recomendada</button>:<p>Parabéns! Jornada concluída.</p>}</section>}
     <fieldset disabled={busy || !open || !journey || !journey.next}>
       <label>Buscar projeto<input type="search" value={projectQuery} onChange={e => setProjectQuery(e.target.value)} placeholder="Digite o título ou código"/></label>
-      <label>Projeto<select required value={project} onChange={e => setProject(e.target.value)}>
+      <label>Projeto<select required value={project} onChange={e => {setProject(e.target.value);setScores([0,0,0,0]);}}>
         <option value="">Selecione</option>
         {projects.filter(item => journey?.items.some(x=>x.id===item.id&&!x.completed) && (item.id === project || normalize(item.id + ' ' + item.titulo).includes(normalize(projectQuery)))).map(item => <option key={item.id} value={item.id}>{item.id} · {item.titulo}</option>)}
       </select></label>
@@ -197,6 +198,31 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
     </fieldset>
     <p role="status">{message}</p>{receipt && <div className="receipt-actions"><a className="button secondary" href="#/ranking">Consultar ranking</a><button type="button" className="button secondary" onClick={() => {setProject(journey?.next||''); setProjectQuery(''); setReceipt(''); setMessage('');}}>Avaliar outro projeto</button></div>}<button type="button" className="button secondary" disabled={busy} onClick={() => {setCode('');setJourney(null);setProject('');setScores([0,0,0,0]);setReceipt('');setMessage('');request.current=null;}}>Limpar código deste formulário</button>
   </form>;
+}
+
+function printProject(item:Item,items:Item[],modality:string){
+  const win=window.open('','_blank');
+  if(!win){window.alert('Permita a abertura de uma nova janela para imprimir o relatório.');return;}
+  win.opener=null;
+  const d=win.document;
+  d.title=item.id+' — Relatório individual';
+  const style=d.createElement('style');
+  style.textContent='body{font:16px system-ui;color:#103b32;max-width:800px;margin:40px auto;padding:24px}table{border-collapse:collapse;width:100%}th,td{padding:12px;border:1px solid #b8c9c0;text-align:left}h1{font-size:28px}small{color:#465b50}@media print{button{display:none}}';
+  d.head.append(style);
+  const add=(tag:string,value:string,parent:HTMLElement=d.body)=>{const el=d.createElement(tag);el.textContent=value;parent.append(el);return el;};
+  add('h1','Universo IF Avalia — Relatório individual');
+  add('h2',item.id+' · '+item.titulo);
+  add('p',modality+' · '+item.total+' avaliações · Média '+decimal.format(item.media??0)+' / 5');
+  const eligible=items.filter(x=>x.posicao!==null&&x.criterios?.length===4);
+  const leader=eligible.find(x=>x.posicao===1);
+  const table=d.createElement('table');d.body.append(table);
+  const row=(values:string[],header=false)=>{const tr=d.createElement('tr');table.append(tr);values.forEach(v=>add(header?'th':'td',v,tr));};
+  row(['Critério','Projeto','Líder','Média da modalidade'],true);
+  CRITERIA.forEach((name,i)=>row([name,decimal.format(item.criterios![i]),leader?.criterios?decimal.format(leader.criterios[i]):'—',eligible.length?decimal.format(eligible.reduce((n,x)=>n+x.criterios![i],0)/eligible.length):'—']));
+  add('p','Comparação baseada em '+eligible.length+' projetos classificados, com peso igual por projeto.');
+  if(eligible.length<2)add('p','A comparação ficará mais informativa quando outros projetos atingirem a amostra mínima.');
+  add('small','Avaliação acadêmica de caráter educativo e indicativo.');
+  const button=add('button','Imprimir / salvar como PDF');button.addEventListener('click',()=>win.print());
 }
 
 function Radar({item,items}:{item:Item;items:Item[]}) {
@@ -226,7 +252,7 @@ function Radar({item,items}:{item:Item;items:Item[]}) {
     <label><input type="checkbox" checked={meanOn} onChange={e=>setMeanOn(e.target.checked)}/> Média da modalidade</label>
     <p>Média dos {eligible.length} projetos classificados, com peso igual por projeto.</p>
     <table><thead><tr><th>Critério</th><th>Projeto</th><th>Líder</th><th>Média</th></tr></thead><tbody>{CRITERIA.map((label,i)=><tr key={label}><th scope="row">{i+1}. {label}</th><td>{decimal.format(own[i])}</td><td>{leader?.criterios?decimal.format(leader.criterios[i]):'—'}</td><td>{decimal.format(mean[i])}</td></tr>)}</tbody></table>
-    {eligible.length>1&&<><p>Maior diferença favorável em relação à média: {CRITERIA[best]} ({decimal.format(own[best]-mean[best])}).</p>{gap[improvement]>0&&<p>Maior oportunidade em relação ao líder: {CRITERIA[improvement]} ({decimal.format(gap[improvement])} ponto(s)).</p>}</>}
+    {eligible.length>1&&<><p>{own[best]>mean[best]?`Maior diferença favorável em relação à média: ${CRITERIA[best]} (+${decimal.format(own[best]-mean[best])}).`:'Nenhum critério está acima da média da modalidade.'}</p>{gap[improvement]>0&&<p>Maior oportunidade em relação ao líder: {CRITERIA[improvement]} ({decimal.format(gap[improvement])} ponto(s)).</p>}</>}
     {eligible.length<=1&&<p>A comparação ficará mais informativa quando outros projetos atingirem a amostra mínima.</p>}
   </section>;
 }
