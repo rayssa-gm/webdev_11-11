@@ -16,13 +16,7 @@ const WEIGHTS = [0.25, 0.25, 0.25, 0.25];
 const MIN_RANKING = 5;
 
 function doGet(e) {
-  const template = HtmlService.createTemplateFromFile('Index');
-  template.initialProject = (e && e.parameter && e.parameter.projectId) || '';
-  template.initialView = (e && e.parameter && e.parameter.view) || 'avaliar';
-  template.initialModality = (e && e.parameter && e.parameter.modalidade) || 'Mostra Nacional';
-  return template.evaluate()
-    .setTitle('Universo IF Avalia')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  return HtmlService.createHtmlOutput('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><h1>Universo IF Avalia</h1><p>Utilize o aplicativo oficial para consultar resultados e acessar sua jornada.</p><a target="_top" href="https://rayssa-gm.github.io/webdev_11-11/">Abrir aplicativo oficial</a></html>').setTitle('Universo IF Avalia');
 }
 
 function initializeSpreadsheet_() {
@@ -211,6 +205,7 @@ function doPost(e) {
       return reply({ok:true,data:{status:cfg.status === 'ABERTA' ? 'ABERTA' : 'FECHADA',minRanking:cfg.minRanking}});
     }
     if (body.action === 'ranking') return reply({ok:true,data:getPublicRanking(body.modality)});
+    if (body.action === 'admin') { guardAdmin_(body.payload); }
     if (body.action === 'admin') return reply({ok:true,data:body.payload && body.payload.operacao ? adminManage_(body.payload) : adminOverview_(body.payload)});
     if (body.action === 'journey') return reply({ok:true,data:journey_(body.payload)});
     if (body.action === 'vote') return reply({ok:true,data:submitVote(body.payload)});
@@ -313,5 +308,20 @@ function adminManage_(payload) {
     }else throw new Error('REQUISICAO_INVALIDA');
     SpreadsheetApp.flush();
     return adminOverview_(payload);
+  }finally{lock.releaseLock();}
+}
+
+/** Limita tentativas administrativas inválidas em janela de cinco minutos. */
+function guardAdmin_(payload) {
+  const secret=PropertiesService.getScriptProperties().getProperty('AVALIA_ADMIN_SECRET');
+  if(secret && secret.length>=32 && typeof (payload && payload.codigo)==='string' && hashToken_(payload.codigo)===hashToken_(secret)) return;
+  const lock=LockService.getScriptLock();lock.waitLock(30000);
+  try {
+    const cache=CacheService.getScriptCache(), key='admin_invalid_v1';
+    const now=Date.now();
+    const attempts=JSON.parse(cache.get(key)||'[]').filter(t=>now-t<300000);
+    if(attempts.length>=10) throw new Error('LIMITE_DE_TAXA_TEMPORARIO');
+    attempts.push(now);cache.put(key,JSON.stringify(attempts),300);
+    throw new Error('NAO_AUTORIZADO');
   }finally{lock.releaseLock();}
 }
