@@ -213,3 +213,22 @@ test('admin exige segredo independente',()=>{
  props.set('AVALIA_ADMIN_SECRET','QA-ADMIN-SINTETICO-12345678901234567890');
  assert.equal(context.adminOverview_({codigo:'QA-ADMIN-SINTETICO-12345678901234567890'}).items.length,46);
 });
+
+test('admin altera quota e substitui somente projeto pendente',()=>{
+ const {context,props}=makeRuntime();
+ const codigo='QA-ADMIN-SINTETICO-12345678901234567890';
+ props.set('AVALIA_ADMIN_SECRET',codigo);
+ context.adminManage_({codigo,operacao:'configurar',quantidade:3});
+ context.registerVoteCode_(token);
+ const a=context.journey_({codigo:token});
+ assert.equal(a.items.length,3);
+ const anterior=a.items[0].id;
+ const novo=context.getUiBootstrap().projects.find(p=>!a.items.some(x=>x.id===p.id)).id;
+ context.adminManage_({codigo,operacao:'substituir',avaliador:token,anterior,novo});
+ const b=context.journey_({codigo:token});
+ assert.ok(b.items.some(x=>x.id===novo));
+ assert.ok(!b.items.some(x=>x.id===anterior));
+ context.submitVote(payload('req_admin_test_123456789',novo));
+ assert.throws(()=>context.adminManage_({codigo,operacao:'substituir',avaliador:token,anterior:novo,novo:anterior}),/REQUISICAO_INVALIDA/);
+ assert.throws(()=>context.adminManage_({codigo:'invalid',operacao:'configurar',quantidade:4}),/NAO_AUTORIZADO/);
+});
