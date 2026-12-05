@@ -15,6 +15,7 @@ type Failure = { ok: false; error: string };
 type Reply<T> = { ok: true; data: T } | Failure;
 
 const messages: Record<string, string> = {
+  PROJETO_NAO_ATRIBUIDO: 'Este projeto não pertence à sua jornada.',
   VOTACAO_FECHADA: 'Votação fechada.',
   VOTO_DUPLICADO: 'Este projeto já foi avaliado com esse código.',
   CODIGO_INVALIDO_OU_DESABILITADO: 'Código inválido ou desabilitado.',
@@ -37,10 +38,12 @@ async function api<T>(url: string, init?: RequestInit): Promise<Reply<T>> {
 export function GatewayPanel({ url, projectId, modality, projects }: {
   url: string; projectId?: string; modality?: string; projects: Project[];
 }) {
+  const [contrast,setContrast]=useState(false);
+  useEffect(()=>{document.documentElement.classList.toggle('avalia-contrast',contrast);return ()=>document.documentElement.classList.remove('avalia-contrast');},[contrast]);
   const base = url.replace(/\/$/, '');
-  return modality
+  return <><button type="button" className="button secondary" aria-pressed={contrast} onClick={()=>setContrast(v=>!v)}>Alto contraste</button>{modality
     ? <RankingPanel base={base} modality={modality}/>
-    : <VoteForm base={base} projectId={projectId} projects={projects}/>;
+    : <><VoteForm base={base} projectId={projectId} projects={projects}/><details><summary>Área da organização</summary><AdminPanel base={base}/></details></>}</>;
 }
 
 function useGatewayData<T>(url: string) {
@@ -92,18 +95,21 @@ function RankingPanel({ base, modality }: { base: string; modality: string }) {
           ? 'Aguardando amostra mínima de ' + data.minimum : decimal.format(item.media) + ' / 5'}</p>
         <div className="rank-progress"><progress aria-label={'Avaliações para classificação de ' + item.id} max={data.minimum} value={Math.min(item.total, data.minimum)}/><small>{item.total >= data.minimum ? 'Amostra mínima atingida' : 'Faltam ' + (data.minimum - item.total) + ' avaliações'}</small></div><div className="rank-links"><a className="button secondary" href={'#/projetos/' + item.id}>Ver projeto</a><a className="button primary" href={'#/avaliar/' + item.id}>Avaliar</a></div>
         {item.criterios && <details><summary>Médias por critério</summary>
-          <ul>{CRITERIA.map((label, i) => <li key={label}>{label} · {decimal.format(item.criterios![i])}</li>)}</ul>
+          <Radar item={item} items={data.items}/><button type="button" className="button secondary" onClick={()=>printProject(item,data.items,modality)}>Imprimir relatório individual / PDF</button><button type="button" className="button secondary" onClick={()=>{const report=document.createElement('a');const url=URL.createObjectURL(new Blob([JSON.stringify({projeto:item.id,titulo:item.titulo,modalidade:modality,avaliacoes:item.total,media:item.media,criterios:CRITERIA.map((nome,i)=>({nome,media:item.criterios![i]}))},null,2)],{type:'application/json'}));report.href=url;report.download=item.id+'-relatorio.json';report.click();URL.revokeObjectURL(url);}}>Exportar relatório individual</button>
         </details>}
       </li>)}
     </ul>
   </>;
 }
 
+type Journey = { items: {id:string; completed:boolean}[]; next:string|null };
+
 function VoteForm({ base, projectId, projects }: { base: string; projectId?: string; projects: Project[] }) {
   const { data, error, retry } = useGatewayData<{ status: string }>(base + '/bootstrap');
   const [closed, setClosed] = useState(false);
   const [project, setProject] = useState(projectId || '');
   const [code, setCode] = useState('');
+  const [journey, setJourney] = useState<Journey|null>(null);
   const [projectQuery, setProjectQuery] = useState('');
   const [receipt, setReceipt] = useState('');
   const [scores, setScores] = useState([0, 0, 0, 0]);
@@ -113,11 +119,23 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
   const request = useRef<{ fingerprint: string; id: string } | null>(null);
   const open = data?.status === 'ABERTA' && !closed;
 
+  async function loadJourney() {
+    if(inFlight.current || !open) return;
+    inFlight.current=true; setBusy(true); setMessage('');
+    try {
+      const reply=await api<Journey>(base+'/journey',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({codigo:code.trim()})});
+      if(!reply.ok){setMessage(messages[reply.error]||'Não foi possível recuperar sua jornada.');return;}
+      setJourney(reply.data);
+      setProject(reply.data.items.some(x=>x.id===projectId&&!x.completed)?projectId!:reply.data.next||'');
+      setScores([0,0,0,0]);
+    } catch {setMessage('Não foi possível recuperar sua jornada. Tente novamente.');}
+    finally {inFlight.current=false;setBusy(false);}
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (inFlight.current || !open) return;
     const token = code.trim();
-    if (!projects.some(item => item.id === project) || token.length < 20 || token.length > 200) {
+    if (!journey?.items.some(item=>item.id===project&&!item.completed) || !projects.some(item => item.id === project) || token.length < 20 || token.length > 200) {
       setMessage('Selecione um projeto e informe um código de avaliação válido.');
       return;
     }
@@ -147,6 +165,8 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
       }
       setMessage('Avaliação registrada. Recibo: ' + reply.data.receipt + ' · Nota: ' + decimal.format(reply.data.score));
       setReceipt(reply.data.receipt);
+      setJourney(old=>{if(!old)return old;const items=old.items.map(x=>x.id===project?{...x,completed:true}:x);return {items,next:items.find(x=>!x.completed)?.id||null};});
+      setProject('');
       setScores([0, 0, 0, 0]);
       request.current = null;
     } catch {
@@ -160,20 +180,133 @@ function VoteForm({ base, projectId, projects }: { base: string; projectId?: str
   if (error) return <Retry onClick={retry}/>;
   return <form className="gateway-form" onSubmit={submit}>
     <p className={open ? "status-open" : "note"} role="status">{data ? open ? 'Votação aberta' : 'Votação fechada' : 'Consultando situação…'}</p>
-    <p>Selecione um projeto, informe seu código de participação e atribua uma nota a cada critério.</p><fieldset disabled={busy || !open}>
+    <h3>Minha Jornada</h3>
+    <label>Código individual<input type="password" value={code} disabled={busy||!!journey} onChange={e=>setCode(e.target.value)} autoComplete="off" maxLength={200}/></label>
+    {!journey && <button type="button" className="button primary" disabled={busy||!open||code.trim().length<20} onClick={loadJourney}>Acessar minha jornada</button>}
+    {journey && <section className="journey-passport" aria-label="Passaporte digital"><p role="status">{journey.items.filter(x=>x.completed).length} de {journey.items.length} avaliações concluídas</p><progress aria-label="Progresso da jornada" max={journey.items.length||1} value={journey.items.filter(x=>x.completed).length}/><ul className="journey-cards">{journey.items.map(x=>{const p=projects.find(p=>p.id===x.id);return <li key={x.id} className={x.completed?"journey-done":"journey-pending"}><div className="journey-meta"><strong>{x.id}</strong><span>{x.completed?"✓ Concluído":"Pendente"}</span></div><strong>{p?.titulo}</strong><small>{p?.data} · {p?.inicio}–{p?.fim} · {p?.local}</small> {!x.completed&&<button type="button" disabled={busy} onClick={()=>{setProject(x.id);setScores([0,0,0,0]);}}>Avaliar</button>}</li>;})}</ul>{journey.next?<button type="button" disabled={busy} onClick={()=>{setProject(journey.next!);setScores([0,0,0,0]);}}>Próxima avaliação recomendada</button>:<p>Parabéns! Jornada concluída.</p>}</section>}
+    <fieldset disabled={busy || !open || !journey || !journey.next}>
       <label>Buscar projeto<input type="search" value={projectQuery} onChange={e => setProjectQuery(e.target.value)} placeholder="Digite o título ou código"/></label>
-      <label>Projeto<select required value={project} onChange={e => setProject(e.target.value)}>
+      <label>Projeto<select required value={project} onChange={e => {setProject(e.target.value);setScores([0,0,0,0]);}}>
         <option value="">Selecione</option>
-        {projects.filter(item => item.id === project || normalize(item.id + ' ' + item.titulo).includes(normalize(projectQuery))).map(item => <option key={item.id} value={item.id}>{item.id} · {item.titulo}</option>)}
+        {projects.filter(item => journey?.items.some(x=>x.id===item.id&&!x.completed) && (item.id === project || normalize(item.id + ' ' + item.titulo).includes(normalize(projectQuery)))).map(item => <option key={item.id} value={item.id}>{item.id} · {item.titulo}</option>)}
       </select></label>
-      <label>Código de avaliação<input required minLength={20} maxLength={200} value={code}
-        onChange={e => setCode(e.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false}/></label>
-      <p className="note">Use o código individual entregue pela organização. Ele pode ser reutilizado em projetos diferentes.</p>
+      <p className="note">Somente projetos atribuídos ao seu código podem ser avaliados.</p>
       <p role="status">{scores.filter(Boolean).length} de 4 critérios preenchidos</p>
       {CRITERIA.map((label, i) => <fieldset className="score-group" key={label}><legend>{label} · {Math.round(WEIGHTS[i]*100)}%</legend><div className="score-options">{[1,2,3,4,5].map(value => <label key={value} className={scores[i] === value ? 'score-selected' : ''}><input type="radio" name={'score-'+i} required checked={scores[i] === value} onChange={() => setScores(old => old.map((score,j) => i === j ? value : score))}/><span>{value}</span></label>)}</div><small>1 — menor nota · 5 — maior nota</small></fieldset>)}
       {scores.every(n => n >= 1 && n <= 5) && <p className="score-preview">Média simples: <strong>{decimal.format(weightedScore(scores))} / 5</strong></p>}
       <button className="button primary" type="submit">{busy ? 'Enviando…' : 'Enviar avaliação'}</button>
     </fieldset>
-    <p role="status">{message}</p>{receipt && <div className="receipt-actions"><a className="button secondary" href="#/ranking">Consultar ranking</a><button type="button" className="button secondary" onClick={() => {setProject(''); setProjectQuery(''); setReceipt(''); setMessage('');}}>Avaliar outro projeto</button></div>}<button type="button" className="button secondary" disabled={busy} onClick={() => setCode('')}>Limpar código deste formulário</button>
+    <p role="status">{message}</p>{receipt && <div className="receipt-actions"><a className="button secondary" href="#/ranking">Consultar ranking</a><button type="button" className="button secondary" onClick={() => {setProject(journey?.next||''); setProjectQuery(''); setReceipt(''); setMessage('');}}>Avaliar outro projeto</button></div>}<button type="button" className="button secondary" disabled={busy} onClick={() => {setCode('');setJourney(null);setProject('');setScores([0,0,0,0]);setReceipt('');setMessage('');request.current=null;}}>Limpar código deste formulário</button>
   </form>;
+}
+
+function printProject(item:Item,items:Item[],modality:string){
+  const win=window.open('','_blank');
+  if(!win){window.alert('Permita a abertura de uma nova janela para imprimir o relatório.');return;}
+  win.opener=null;
+  const d=win.document;
+  d.title=item.id+' — Relatório individual';
+  const style=d.createElement('style');
+  style.textContent='body{font:16px system-ui;color:#103b32;max-width:800px;margin:40px auto;padding:24px}table{border-collapse:collapse;width:100%}th,td{padding:12px;border:1px solid #b8c9c0;text-align:left}h1{font-size:28px}small{color:#465b50}@media print{button{display:none}}';
+  d.head.append(style);
+  const add=(tag:string,value:string,parent:HTMLElement=d.body)=>{const el=d.createElement(tag);el.textContent=value;parent.append(el);return el;};
+  add('h1','Universo IF Avalia — Relatório individual');
+  add('h2',item.id+' · '+item.titulo);
+  add('p',modality+' · '+item.total+' avaliações · Média '+decimal.format(item.media??0)+' / 5');
+  const eligible=items.filter(x=>x.posicao!==null&&x.criterios?.length===4);
+  const leader=eligible.find(x=>x.posicao===1);
+  const table=d.createElement('table');d.body.append(table);
+  const row=(values:string[],header=false)=>{const tr=d.createElement('tr');table.append(tr);values.forEach(v=>add(header?'th':'td',v,tr));};
+  row(['Critério','Projeto','Líder','Média da modalidade'],true);
+  CRITERIA.forEach((name,i)=>row([name,decimal.format(item.criterios![i]),leader?.criterios?decimal.format(leader.criterios[i]):'—',eligible.length?decimal.format(eligible.reduce((n,x)=>n+x.criterios![i],0)/eligible.length):'—']));
+  add('p','Comparação baseada em '+eligible.length+' projetos classificados, com peso igual por projeto.');
+  if(eligible.length<2)add('p','A comparação ficará mais informativa quando outros projetos atingirem a amostra mínima.');
+  add('small','Avaliação acadêmica de caráter educativo e indicativo.');
+  const button=add('button','Imprimir / salvar como PDF');button.addEventListener('click',()=>win.print());
+}
+
+function Radar({item,items}:{item:Item;items:Item[]}) {
+  const [leaderOn,setLeaderOn]=useState(true);
+  const [meanOn,setMeanOn]=useState(true);
+  const eligible=items.filter(x=>x.posicao!==null&&x.criterios?.length===4);
+  const leader=eligible.find(x=>x.posicao===1);
+  const own=item.criterios!;
+  const mean=own.map((_,i)=>eligible.reduce((sum,x)=>sum+x.criterios![i],0)/Math.max(1,eligible.length));
+  const point=(i:number,n:number)=>[150+Math.sin(i*Math.PI/2)*n*20,150-Math.cos(i*Math.PI/2)*n*20].join(',');
+  const polygon=(v:number[])=>v.map((n,i)=>point(i,n)).join(' ');
+  const best=own.map((n,i)=>n-mean[i]).reduce((a,b,i,arr)=>b>arr[a]?i:a,0);
+  const gap=own.map((n,i)=>(leader?.criterios?.[i]??n)-n);
+  const improvement=gap.reduce((a,b,i,arr)=>b>arr[a]?i:a,0);
+  return <section aria-label="Diagnóstico comparativo">
+    <h4 className="radar-heading">Radar de desempenho</h4>
+    <svg viewBox="0 0 300 300" width="100%" style={{maxWidth:360}} role="img" aria-label="Radar de quatro critérios; valores detalhados na tabela abaixo">
+      {[1,2,3,4,5].map(n=><polygon key={n} points={polygon([n,n,n,n])} fill="none" stroke="currentColor" opacity=".25"/>)}
+      <path d="M150 50V250 M50 150H250" stroke="currentColor" opacity=".3"/>
+      {meanOn&&<polygon points={polygon(mean)} fill="#7188b5" fillOpacity=".12" stroke="#7188b5" strokeDasharray="5 3" strokeWidth="2"/>}
+      {leaderOn&&leader?.criterios&&<polygon points={polygon(leader.criterios)} fill="#b8860b" fillOpacity=".12" stroke="#b8860b" strokeWidth="2"/>}
+      <polygon points={polygon(own)} fill="#16865c" fillOpacity=".2" stroke="#16865c" strokeWidth="3"/>
+      {['1','2','3','4'].map((x,i)=><text key={x} x={150+Math.sin(i*Math.PI/2)*120} y={154-Math.cos(i*Math.PI/2)*120} textAnchor="middle" fill="currentColor">{x}</text>)}
+    </svg>
+    <p>Verde: projeto · Dourado: líder · Azul tracejado: média</p>
+    <label><input type="checkbox" checked={leaderOn} onChange={e=>setLeaderOn(e.target.checked)}/> Primeiro colocado</label>
+    <label><input type="checkbox" checked={meanOn} onChange={e=>setMeanOn(e.target.checked)}/> Média da modalidade</label>
+    <p>Média dos {eligible.length} projetos classificados, com peso igual por projeto.</p>
+    <table><thead><tr><th>Critério</th><th>Projeto</th><th>Líder</th><th>Média</th></tr></thead><tbody>{CRITERIA.map((label,i)=><tr key={label}><th scope="row">{i+1}. {label}</th><td>{decimal.format(own[i])}</td><td>{leader?.criterios?decimal.format(leader.criterios[i]):'—'}</td><td>{decimal.format(mean[i])}</td></tr>)}</tbody></table>
+    {eligible.length>1&&<><p>{own[best]>mean[best]?`Maior diferença favorável em relação à média: ${CRITERIA[best]} (+${decimal.format(own[best]-mean[best])}).`:'Nenhum critério está acima da média da modalidade.'}</p>{gap[improvement]>0&&<p>Maior oportunidade em relação ao líder: {CRITERIA[improvement]} ({decimal.format(gap[improvement])} ponto(s)).</p>}</>}
+    {eligible.length<=1&&<p>A comparação ficará mais informativa quando outros projetos atingirem a amostra mínima.</p>}
+  </section>;
+}
+
+type AdminData={minimum:number;total:number;ativos:number;cobertura:number;items:{id:string;titulo:string;modalidade:string;total:number;pendentes:number}[]};
+function AdminPanel({base}:{base:string}){
+  const [secret,setSecret]=useState('');
+  const [data,setData]=useState<AdminData|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState('');
+  const [evaluator,setEvaluator]=useState('');
+  const [previous,setPrevious]=useState('');
+  const [nextProject,setNextProject]=useState('');
+  const [quota,setQuota]=useState('5');
+  async function manage(operation:'configurar'|'substituir'){
+    setBusy(true);setMessage('');
+    try{
+      const result=await api<AdminData>(base+'/admin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({codigo:secret,operacao:operation,avaliador:evaluator,anterior:previous,novo:nextProject,quantidade:Number(quota)})});
+      if(!result.ok){setMessage('Alteração recusada. Confira a credencial e os dados.');return;}
+      setData(result.data);setMessage('Alteração registrada.');
+    }catch{setMessage('Não foi possível confirmar a alteração. Consulte novamente antes de repetir.');}
+    finally{setBusy(false);setSecret('');setEvaluator('');}
+  }
+  async function load(){
+    setBusy(true);setData(null);setMessage('');
+    try{
+      const result=await api<AdminData>(base+'/admin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({codigo:secret})});
+      if(!result.ok){setMessage('Acesso não autorizado ou serviço indisponível.');return;}
+      setData(result.data);
+    }catch{setMessage('Não foi possível consultar os indicadores.');}
+    finally{setBusy(false);setSecret('');}
+  }
+  function download(){
+    if(!data)return;
+    const cell=(v:string|number)=>'"'+String(v).replace(/^[=+@\-\t\r]/,"'$&").replace(/"/g,'""')+'"';
+    const csv=[['Projeto','Título','Modalidade','Avaliações válidas','Atribuições pendentes'],...data.items.map(p=>[p.id,p.titulo,p.modalidade,p.total,p.pendentes])].map(row=>row.map(cell).join(';')).join('\r\n');
+    const url=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
+    const a=document.createElement('a');a.href=url;a.download='universo-if-cobertura.csv';a.click();URL.revokeObjectURL(url);
+  }
+  return <section className="admin-intelligence" aria-label="Central de inteligência do evento">
+    <h3>Central de inteligência do evento</h3>
+    {!data&&<><label>Credencial administrativa<input type="password" autoComplete="off" value={secret} disabled={busy} onChange={e=>setSecret(e.target.value)}/></label><button type="button" disabled={busy||secret.length<32} onClick={load}>Consultar indicadores</button></>}
+    <p role="status">{message}</p>
+    {data&&<><div className="rank-summary"><div><strong>{data.total}</strong><span>Avaliações válidas</span></div><div><strong>{data.ativos}</strong><span>Avaliadores ativos</span></div><div><strong>{data.cobertura}/{data.items.length}</strong><span>Projetos com amostra mínima</span></div></div>
+    <p>{data.items.reduce((n,p)=>n+p.pendentes,0)} atribuições pendentes</p>
+    <details><summary>Gerenciar atribuições</summary>
+    <label>Credencial administrativa<input type="password" autoComplete="off" value={secret} onChange={e=>setSecret(e.target.value)}/></label>
+    <label>Projetos por novo avaliador<input type="number" min="1" max={data.items.length} value={quota} onChange={e=>setQuota(e.target.value)}/></label>
+    <button type="button" disabled={busy||secret.length<32||!Number.isInteger(Number(quota))||Number(quota)<1||Number(quota)>data.items.length} onClick={()=>manage('configurar')}>Salvar quantidade</button>
+    <label>Código do avaliador<input type="password" autoComplete="off" value={evaluator} onChange={e=>setEvaluator(e.target.value)}/></label>
+    <label>Projeto pendente a substituir<select value={previous} onChange={e=>setPrevious(e.target.value)}><option value="">Selecione</option>{data.items.map(p=><option key={p.id} value={p.id}>{p.id} · {p.titulo}</option>)}</select></label>
+    <label>Novo projeto<select value={nextProject} onChange={e=>setNextProject(e.target.value)}><option value="">Selecione</option>{data.items.filter(p=>p.id!==previous).map(p=><option key={p.id} value={p.id}>{p.id} · {p.titulo}</option>)}</select></label>
+    <button type="button" disabled={busy||secret.length<32||evaluator.length<20||!previous||!nextProject||previous===nextProject} onClick={()=>manage('substituir')}>Substituir atribuição pendente</button></details>
+    <button type="button" onClick={download}>Exportar cobertura (CSV)</button><button type="button" onClick={()=>{setData(null);setSecret('');setEvaluator('');}}>Encerrar consulta</button>
+    <div style={{overflowX:'auto'}}><table><thead><tr><th>Projeto</th><th>Avaliações</th><th>Pendentes</th><th>Cobertura</th></tr></thead><tbody>{data.items.map(p=><tr key={p.id}><th scope="row">{p.id} · {p.titulo}</th><td>{p.total}</td><td>{p.pendentes}</td><td><progress aria-label={'Cobertura '+p.id} max={data.minimum} value={Math.min(p.total,data.minimum)}/></td></tr>)}</tbody></table></div></>}
+  </section>;
 }

@@ -65,3 +65,38 @@
 @media(max-width:650px){.main-content>.section{padding-top:22px}.vote-card{display:block}.vote-card>.service-icon{display:none}.gateway-form input,.gateway-form select{font-size:16px}.mobile-nav button{min-height:48px;flex:1}.rank-switch button{min-height:44px}.rank-tools>label:first-child{flex-basis:100%}.rank-links .button{flex:1}.gateway-form .score-group{padding:9px}.gateway-form .score-options label{min-height:48px}.section-heading{gap:8px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 @media print{.rank-tools,.rank-links,.receipt-actions{display:none!important}}
+
+/* Acessibilidade v4: contraste explícito e foco visível. */
+html.avalia-contrast body,html.avalia-contrast body * { background-color:#000 !important; color:#fff !important; border-color:#fff !important; }
+html.avalia-contrast a,html.avalia-contrast button { color:#ffeb00 !important; text-decoration:underline; }
+html.avalia-contrast :focus-visible { outline:3px solid #ffeb00 !important; outline-offset:3px; }
+html.avalia-contrast input:checked + span { background:#ffeb00 !important; color:#000 !important; }
+html.avalia-contrast progress { accent-color:#ffeb00; }
+
+/* V4: jornada e central de inteligência */
+.journey-passport,.admin-intelligence{margin:16px 0;padding:16px;border:1px solid #d7e2d7;border-radius:16px;min-width:0}
+.journey-passport progress,.admin-intelligence progress{width:100%;height:12px;accent-color:#287a58}
+.journey-cards{list-style:none;padding:0;display:grid;gap:10px;margin:16px 0}
+.journey-cards li{display:grid;gap:8px;padding:14px;border:1px solid #d7e2d7;border-radius:12px;overflow-wrap:anywhere}
+.journey-meta{display:flex;justify-content:space-between;gap:8px;font-size:.85rem}
+.journey-done{background:#e4efdf}.journey-cards small{line-height:1.5}
+.journey-passport button,.admin-intelligence button{font:inherit;font-weight:600;border:1px solid #c8d8ce;border-radius:9px;background:#e5ede6;color:#123e35;padding:10px 14px;min-height:44px;cursor:pointer;max-width:100%;white-space:normal}
+.journey-cards button{justify-self:start}.journey-passport>button{width:100%;background:#123e35;color:white}
+.admin-intelligence table,.gateway-rank table{border-collapse:collapse;width:100%;font-size:.85rem;margin:12px 0;text-align:left}
+.admin-intelligence th,.admin-intelligence td,.gateway-rank th,.gateway-rank td{padding:10px 8px;border-bottom:1px solid #cbd8cc;text-align:left;vertical-align:top}
+.admin-intelligence table{min-width:440px}.admin-intelligence td:not(:first-child){text-align:center}.admin-intelligence td:last-child{min-width:90px}
+.radar-heading{margin:18px 0 8px}.gateway-rank svg[role=img]{display:block;margin:8px auto}
+html.avalia-contrast .journey-passport button,html.avalia-contrast .admin-intelligence button{border:2px solid #ffff00!important;color:#ffff00!important;background:#000!important}
+@media(max-width:600px){.journey-passport,.admin-intelligence{padding:10px}.journey-cards li{padding:10px}.gateway-rank th,.gateway-rank td{padding:6px 3px;font-size:.75rem}}
+
+html.avalia-contrast .journey-passport progress,html.avalia-contrast .admin-intelligence progress{accent-color:#ffeb00}
+.gateway-form fieldset,.gateway-form select,.admin-intelligence select{min-width:0;max-width:100%}
+.admin-intelligence button{margin:4px 4px 4px 0}
+.gateway-rank details>button{margin:8px 8px 0 0}
+
+/* Organização dos controles administrativos */
+.admin-intelligence label{display:grid;gap:6px;margin:12px 0;font-size:14px;font-weight:600}
+.admin-intelligence input,.admin-intelligence select{display:block;width:100%;box-sizing:border-box;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:#fff;color:#123e35;font:inherit;font-size:16px}
+.admin-intelligence details{padding:12px 0;margin:8px 0;border-top:1px solid var(--line)}
+.admin-intelligence summary{cursor:pointer;font-weight:700;padding:8px 0}
+.admin-intelligence button:disabled{opacity:.55;cursor:not-allowed}

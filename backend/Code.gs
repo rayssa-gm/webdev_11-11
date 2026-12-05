@@ -9,19 +9,14 @@ const SHEETS = {
   Projetos: ['id','titulo','modalidade','area_tematica','data','inicio','fim','formato','local'],
   Codigos: ['hash_codigo','habilitado','criado_em'],
   Avaliacoes: ['id_requisicao','hash_codigo','id_projeto','nota_1','nota_2','nota_3','nota_4','nota_ponderada','timestamp','estado'],
+  Atribuicoes: ['hash_codigo','id_projeto'],
   Configuracao: ['chave','valor']
 };
 const WEIGHTS = [0.25, 0.25, 0.25, 0.25];
 const MIN_RANKING = 5;
 
 function doGet(e) {
-  const template = HtmlService.createTemplateFromFile('Index');
-  template.initialProject = (e && e.parameter && e.parameter.projectId) || '';
-  template.initialView = (e && e.parameter && e.parameter.view) || 'avaliar';
-  template.initialModality = (e && e.parameter && e.parameter.modalidade) || 'Mostra Nacional';
-  return template.evaluate()
-    .setTitle('Universo IF Avalia')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  return HtmlService.createHtmlOutput('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><h1>Universo IF Avalia</h1><p>Utilize o aplicativo oficial para consultar resultados e acessar sua jornada.</p><a target="_top" href="https://rayssa-gm.github.io/webdev_11-11/">Abrir aplicativo oficial</a></html>').setTitle('Universo IF Avalia');
 }
 
 function initializeSpreadsheet_() {
@@ -163,6 +158,8 @@ function submitVote(payload) {
     if (existing.some(function(r){return String(r[1])===hash && String(r[2])===projectId && String(r[9])==='VALIDO';})) {
       throw new Error('VOTO_DUPLICADO');
     }
+    const assigned=ss.getSheetByName('Atribuicoes');
+    if(!assigned || assigned.getLastRow()<2 || !assigned.getRange(2,1,assigned.getLastRow()-1,2).getValues().some(r=>String(r[0])===hash && String(r[1])===projectId)) throw new Error('PROJETO_NAO_ATRIBUIDO');
     const cache = CacheService.getScriptCache();
     const now = Date.now();
     const recent = JSON.parse(cache.get('global_vote_rate') || '[]').filter(function(ts){return now-ts<10000;});
@@ -208,11 +205,123 @@ function doPost(e) {
       return reply({ok:true,data:{status:cfg.status === 'ABERTA' ? 'ABERTA' : 'FECHADA',minRanking:cfg.minRanking}});
     }
     if (body.action === 'ranking') return reply({ok:true,data:getPublicRanking(body.modality)});
+    if (body.action === 'admin') { guardAdmin_(body.payload); }
+    if (body.action === 'admin') return reply({ok:true,data:body.payload && body.payload.operacao ? adminManage_(body.payload) : adminOverview_(body.payload)});
+    if (body.action === 'journey') return reply({ok:true,data:journey_(body.payload)});
     if (body.action === 'vote') return reply({ok:true,data:submitVote(body.payload)});
     return reply({ok:false,error:'ACAO_INVALIDA'});
   } catch (err) {
     const message = String(err.message || '');
-    const allowed = ['VOTACAO_FECHADA','VOTO_DUPLICADO','CODIGO_INVALIDO_OU_DESABILITADO','ID_REQUISICAO_REUTILIZADO','LIMITE_DE_TAXA_TEMPORARIO'];
+    const allowed = ['NAO_AUTORIZADO','PROJETO_NAO_ATRIBUIDO','VOTACAO_FECHADA','VOTO_DUPLICADO','CODIGO_INVALIDO_OU_DESABILITADO','ID_REQUISICAO_REUTILIZADO','LIMITE_DE_TAXA_TEMPORARIO'];
     return reply({ok:false,error:allowed.indexOf(message)>=0?message:'REQUISICAO_INVALIDA'});
   }
+}
+
+/** Atribuições persistentes, exclusivamente no ambiente v4. Executar migração privada antes de habilitar. */
+function journey_(payload) {
+  const token=String(payload && payload.codigo || '').trim();
+  if(token.length<20 || token.length>200) throw new Error('CODIGO_INVALIDO_OU_DESABILITADO');
+  const lock=LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const ss=spreadsheet_(), hash=hashToken_(token);
+    const rows=(name,n)=>{const sh=ss.getSheetByName(name);return sh.getLastRow()>1?sh.getRange(2,1,sh.getLastRow()-1,n).getValues():[];};
+    if(!rows('Codigos',3).some(r=>String(r[0])===hash && r[1]===true)) throw new Error('CODIGO_INVALIDO_OU_DESABILITADO');
+    const votes=rows('Avaliacoes',10).filter(r=>String(r[9])==='VALIDO');
+    const done=new Set(votes.filter(r=>String(r[1])===hash).map(r=>String(r[2])));
+    const assignments=rows('Atribuicoes',2);
+    const enabled=new Set(rows('Codigos',3).filter(r=>r[1]===true).map(r=>String(r[0])));
+    let ids=assignments.filter(r=>String(r[0])===hash).map(r=>String(r[1]));
+    if(!ids.length){
+      if(String(readConfig_().STATUS_VOTACAO)!=='ABERTA') throw new Error('VOTACAO_FECHADA');
+      const load=id=>votes.filter(r=>String(r[2])===id).length+assignments.filter(r=>enabled.has(String(r[0])) && String(r[1])===id && !votes.some(v=>String(v[1])===String(r[0]) && String(v[2])===id)).length;
+      ids=PROJECTS.filter(p=>done.has(p.id)).map(p=>p.id);
+      const candidates=PROJECTS.filter(p=>!done.has(p.id)).sort((a,b)=>load(a.id)-load(b.id)||a.id.localeCompare(b.id));
+      const configured=Number(readConfig_().PROJETOS_POR_AVALIADOR || 5);
+      const target=Number.isInteger(configured)&&configured>=1&&configured<=PROJECTS.length?configured:Math.min(5,PROJECTS.length);
+      ids=ids.concat(candidates.slice(0,Math.max(0,target-ids.length)).map(p=>p.id));
+      if(ids.length) ss.getSheetByName('Atribuicoes').getRange(ss.getSheetByName('Atribuicoes').getLastRow()+1,1,ids.length,2).setValues(ids.map(id=>[hash,id]));
+      SpreadsheetApp.flush();
+    }
+    const order=id=>{const p=PROJECTS.find(p=>p.id===id);return p?p.data+' '+p.inicio+' '+p.local+' '+p.id:id;};
+    ids.sort((a,b)=>Number(done.has(a))-Number(done.has(b))||order(a).localeCompare(order(b)));
+    return {items:ids.map(id=>({id,completed:done.has(id)})),next:ids.find(id=>!done.has(id))||null};
+  } finally {lock.releaseLock();}
+}
+
+/** Administração: credencial independente, configurada exclusivamente nas Script Properties. */
+function adminOverview_(payload) {
+  const secret=PropertiesService.getScriptProperties().getProperty('AVALIA_ADMIN_SECRET');
+  if(!secret || secret.length<32 || typeof (payload && payload.codigo)!=='string' || hashToken_(payload.codigo)!==hashToken_(secret)) throw new Error('NAO_AUTORIZADO');
+  const ss=spreadsheet_();
+  const rows=(name,n)=>{const sh=ss.getSheetByName(name);return sh.getLastRow()>1?sh.getRange(2,1,sh.getLastRow()-1,n).getValues():[];};
+  const votes=rows('Avaliacoes',10).filter(r=>String(r[9])==='VALIDO');
+  const assigned=rows('Atribuicoes',2);
+  const enabled=new Set(rows('Codigos',3).filter(r=>r[1]===true).map(r=>String(r[0])));
+  const activeAssignments=assigned.filter(r=>enabled.has(String(r[0])));
+  const completed=new Set(votes.map(r=>String(r[1])+':'+String(r[2])));
+  const minimum=Number(readConfig_().MIN_RANKING||MIN_RANKING);
+  const items=PROJECTS.map(p=>({id:p.id,titulo:p.titulo,modalidade:p.modalidade,total:votes.filter(r=>String(r[2])===p.id).length,pendentes:activeAssignments.filter(r=>String(r[1])===p.id&&!completed.has(String(r[0])+':'+p.id)).length}));
+  return {minimum,items,total:votes.length,ativos:new Set(votes.map(r=>String(r[1]))).size,cobertura:items.filter(p=>p.total>=minimum).length};
+}
+
+/** Executar somente pelo editor autorizado, com avaliações fechadas. Não altera registros existentes. */
+function configureJourney_() {
+  if(String(readConfig_().STATUS_VOTACAO)!=='FECHADA') throw new Error('VOTACAO_FECHADA_EXIGIDA');
+  const lock=LockService.getScriptLock();lock.waitLock(30000);
+  try{
+    const ss=spreadsheet_();
+    let sh=ss.getSheetByName('Atribuicoes');
+    if(!sh)sh=ss.insertSheet('Atribuicoes');
+    if(sh.getLastRow()===0)sh.getRange(1,1,1,2).setValues([SHEETS.Atribuicoes]);
+    sh.setFrozenRows(1);
+    const cfg=ss.getSheetByName('Configuracao');
+    if(!Object.prototype.hasOwnProperty.call(readConfig_(),'PROJETOS_POR_AVALIADOR'))cfg.appendRow(['PROJETOS_POR_AVALIADOR',5]);
+    SpreadsheetApp.flush();
+  }finally{lock.releaseLock();}
+}
+
+/** Gestão privada: substitui somente atribuição pendente, preservando histórico. */
+function adminManage_(payload) {
+  const secret=PropertiesService.getScriptProperties().getProperty('AVALIA_ADMIN_SECRET');
+  if(!secret || secret.length<32 || typeof payload.codigo!=='string' || hashToken_(payload.codigo)!==hashToken_(secret)) throw new Error('NAO_AUTORIZADO');
+  const lock=LockService.getScriptLock();lock.waitLock(30000);
+  try {
+    const ss=spreadsheet_();
+    if(payload.operacao==='configurar'){
+      const quota=Number(payload.quantidade);
+      if(!Number.isInteger(quota)||quota<1||quota>PROJECTS.length)throw new Error('REQUISICAO_INVALIDA');
+      const sh=ss.getSheetByName('Configuracao');
+      const rows=sh.getRange(1,1,sh.getLastRow(),2).getValues();
+      const index=rows.findIndex(r=>r[0]==='PROJETOS_POR_AVALIADOR');
+      if(index<0)sh.appendRow(['PROJETOS_POR_AVALIADOR',quota]);else sh.getRange(index+1,2,1,1).setValues([[quota]]);
+    }else if(payload.operacao==='substituir'){
+      const token=String(payload.avaliador||'').trim();
+      if(token.length<20||token.length>200)throw new Error('REQUISICAO_INVALIDA');
+      const hash=hashToken_(token), old=String(payload.anterior), next=String(payload.novo);
+      if(old===next||!PROJECTS.some(p=>p.id===next))throw new Error('REQUISICAO_INVALIDA');
+      const rows=(name,n)=>{const sh=ss.getSheetByName(name);return sh.getLastRow()>1?sh.getRange(2,1,sh.getLastRow()-1,n).getValues():[];};
+      if(!rows('Codigos',3).some(r=>String(r[0])===hash&&r[1]===true))throw new Error('CODIGO_INVALIDO_OU_DESABILITADO');
+      const assignments=rows('Atribuicoes',2);
+      const index=assignments.findIndex(r=>String(r[0])===hash&&String(r[1])===old);
+      if(index<0||assignments.some(r=>String(r[0])===hash&&String(r[1])===next)||rows('Avaliacoes',10).some(r=>String(r[1])===hash&&[old,next].includes(String(r[2]))&&String(r[9])==='VALIDO'))throw new Error('REQUISICAO_INVALIDA');
+      ss.getSheetByName('Atribuicoes').getRange(index+2,2,1,1).setValues([[next]]);
+    }else throw new Error('REQUISICAO_INVALIDA');
+    SpreadsheetApp.flush();
+    return adminOverview_(payload);
+  }finally{lock.releaseLock();}
+}
+
+/** Limita tentativas administrativas inválidas em janela de cinco minutos. */
+function guardAdmin_(payload) {
+  const secret=PropertiesService.getScriptProperties().getProperty('AVALIA_ADMIN_SECRET');
+  if(secret && secret.length>=32 && typeof (payload && payload.codigo)==='string' && hashToken_(payload.codigo)===hashToken_(secret)) return;
+  const lock=LockService.getScriptLock();lock.waitLock(30000);
+  try {
+    const cache=CacheService.getScriptCache(), key='admin_invalid_v1';
+    const now=Date.now();
+    const attempts=JSON.parse(cache.get(key)||'[]').filter(t=>now-t<300000);
+    if(attempts.length>=10) throw new Error('LIMITE_DE_TAXA_TEMPORARIO');
+    attempts.push(now);cache.put(key,JSON.stringify(attempts),300);
+    throw new Error('NAO_AUTORIZADO');
+  }finally{lock.releaseLock();}
 }
