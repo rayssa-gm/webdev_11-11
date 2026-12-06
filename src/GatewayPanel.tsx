@@ -281,7 +281,7 @@ function Radar({item,items}:{item:Item;items:Item[]}) {
   const improvement=gap.reduce((a,b,i,arr)=>b>arr[a]?i:a,0);
   return <section className="radar-panel" aria-label="Diagnóstico comparativo">
     <h4 className="radar-heading">Radar de desempenho</h4>
-    <svg viewBox="0 0 300 300" width="100%" style={{maxWidth:360}} role="img" aria-label="Radar de quatro critérios; valores detalhados nos cartões abaixo">
+    <div className="radar-layout"><div className="radar-chart"><svg viewBox="0 0 300 300" width="100%" role="img" aria-label="Radar de quatro critérios; valores detalhados nos cartões de critérios">
       {[1,2,3,4,5].map(n=><polygon key={n} points={polygon([n,n,n,n])} fill="none" stroke="currentColor" opacity=".25"/>)}
       <path d="M150 50V250 M50 150H250" stroke="currentColor" opacity=".3"/>
       {meanOn&&<polygon points={polygon(mean)} fill="#7188b5" fillOpacity=".12" stroke="#7188b5" strokeDasharray="5 3" strokeWidth="2"/>}
@@ -293,7 +293,7 @@ function Radar({item,items}:{item:Item;items:Item[]}) {
     <label><input type="checkbox" checked={leaderOn} onChange={e=>setLeaderOn(e.target.checked)}/> Primeiro colocado</label>
     <label><input type="checkbox" checked={meanOn} onChange={e=>setMeanOn(e.target.checked)}/> Média da modalidade</label>
     <p>Média dos {eligible.length} projetos classificados, com peso igual por projeto.</p>
-    <div className="radar-values">{CRITERIA.map((label,i)=><section key={label} className="radar-value"><h5>{i+1}. {label}</h5><dl><div><dt>Projeto</dt><dd>{decimal.format(own[i])}</dd></div><div><dt>Líder</dt><dd>{leader?.criterios?decimal.format(leader.criterios[i]):'—'}</dd></div><div><dt>Média</dt><dd>{decimal.format(mean[i])}</dd></div></dl></section>)}</div>
+    </div><div className="radar-values">{CRITERIA.map((label,i)=><section key={label} className="radar-value"><h5>{i+1}. {label}</h5><dl><div><dt>Projeto</dt><dd>{decimal.format(own[i])}</dd></div><div><dt>Líder</dt><dd>{leader?.criterios?decimal.format(leader.criterios[i]):'—'}</dd></div><div><dt>Média</dt><dd>{decimal.format(mean[i])}</dd></div></dl></section>)}</div></div>
     {eligible.length>1&&<><p>{own[best]>mean[best]?`Maior diferença favorável em relação à média: ${CRITERIA[best]} (+${decimal.format(own[best]-mean[best])}).`:'Nenhum critério está acima da média da modalidade.'}</p>{gap[improvement]>0&&<p>Maior oportunidade em relação ao líder: {CRITERIA[improvement]} ({decimal.format(gap[improvement])} ponto(s)).</p>}</>}
     {eligible.length<=1&&<p>A comparação ficará mais informativa quando outros projetos atingirem a amostra mínima.</p>}
   </section>;
